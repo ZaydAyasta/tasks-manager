@@ -1,7 +1,4 @@
-.workspace-mark {
-  flex: none;
-  border-radius: 8px;
-}
+.workspace-mark { flex: none; }
 
 .workspace-shell main {
   --workspace-sidebar-span: 264px;
@@ -201,7 +198,7 @@
 
 @media (max-width: 640px) {
   .workspace-shell main { --workspace-header-height: 64px; }
-  .workspace-mark { width: 28px; height: 28px; border-radius: 6px; }
+  .workspace-mark { width: 28px; height: 28px; }
   .workspace-session .button { white-space: nowrap; }
   .workspace-location strong { overflow-wrap: anywhere; }
   .appearance-dialog :is(.modal-body, header, footer) { padding: 12px; }

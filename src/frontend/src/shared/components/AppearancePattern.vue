@@ -7,6 +7,28 @@ defineProps({ pattern: String, palette: String })
 const id = useId()
 const tint = 'var(--appearance-motif)'
 const accent = 'var(--appearance-accent)'
+const hexagon = 'M-48 0-24-42h48L48 0 24 42h-48Z'
+const ceramicCells = [
+  { column: 6, row: 4, fill: .08 },
+  { column: 8, row: 2, fill: .06 },
+  { column: 8, row: 5, fill: .14 },
+  { column: 9, row: 3, fill: .11 },
+  { column: 10, row: 4, fill: .23 },
+  { column: 11, row: 3, fill: .16 },
+  { column: 11, row: 4, fill: .04, glazed: true },
+  { column: 12, row: 4, fill: .14 },
+  { column: 12, row: 5, fill: .25 }
+]
+const bamboo = [
+  { x: 447, angle: 15, scale: .68, opacity: .28 },
+  { x: 548, angle: 21, scale: .89, opacity: .28 },
+  { x: 681, angle: -9, scale: .95, opacity: .4 },
+  { x: 805, angle: 11, scale: 1.13, opacity: .35 },
+  { x: 941, angle: -12, scale: 1.07, opacity: .44 },
+  { x: 622, angle: 13, scale: .77, opacity: .54 },
+  { x: 753, angle: 8, scale: 1.03, opacity: .62, highlight: true },
+  { x: 888, angle: 23, scale: .91, opacity: .52 }
+]
 
 function contour(index) {
   const offset = index * 14
@@ -18,7 +40,13 @@ function contour(index) {
   <div class="appearance-art" :data-pattern="pattern" :style="appearanceColors(palette)" aria-hidden="true">
     <svg v-if="pattern !== 'plain'" class="appearance-drawing" viewBox="0 0 960 420" preserveAspectRatio="xMaxYMax meet" focusable="false">
       <defs v-if="['seigaiha', 'asanoha', 'kikko'].includes(pattern)">
-        <linearGradient :id="`${id}-fade`" gradientUnits="userSpaceOnUse" x1="160" y1="28" x2="845" y2="367">
+        <radialGradient v-if="pattern === 'kikko'" :id="`${id}-fade`" cx="0" cy="0" r="1"
+          gradientUnits="userSpaceOnUse" gradientTransform="translate(850 420) scale(680 400)">
+          <stop offset=".16" stop-color="white" />
+          <stop offset=".63" stop-color="white" stop-opacity=".59" />
+          <stop offset="1" stop-color="white" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient v-else :id="`${id}-fade`" gradientUnits="userSpaceOnUse" x1="160" y1="28" x2="845" y2="367">
           <stop offset=".1" stop-color="white" stop-opacity="0" />
           <stop offset="1" stop-color="white" />
         </linearGradient>
@@ -39,9 +67,20 @@ function contour(index) {
           <path :fill="accent" fill-opacity=".49" d="M72 58l4.5 4.5L72 67l-4.5-4.5Z" />
         </pattern>
         <pattern v-else :id="`${id}-tile`" width="144" height="84" patternUnits="userSpaceOnUse">
-          <path :fill="tint" fill-opacity=".19" d="M12 0H60L84 42 60 84H12L-12 42Z" />
-          <path fill="none" :stroke="tint" stroke-opacity=".47" stroke-width="2" d="M12 0H60L84 42 60 84H12L-12 42ZM84 42h48l24-42M132 42l24 42" />
+          <path fill="none" :stroke="tint" stroke-opacity=".43" stroke-width="1.75" d="M-12 42 12 0h48l24 42-24 42H12L-12 42M84 42h48l24-42M132 42l24 42" />
         </pattern>
+      </defs>
+      <defs v-else-if="pattern === 'kumo'">
+        <linearGradient :id="`${id}-mist`" gradientUnits="userSpaceOnUse" x1="290" y1="130" x2="940" y2="400">
+          <stop :stop-color="tint" stop-opacity=".02" />
+          <stop offset="1" :stop-color="tint" stop-opacity=".20" />
+        </linearGradient>
+      </defs>
+      <defs v-else-if="pattern === 'take'">
+        <g :id="`${id}-spray`">
+          <path fill="none" :stroke="tint" stroke-width="1.6" d="M0 0Q63-25 131-79" />
+          <path :fill="tint" d="M17-8C19-26 27-41 40-52 38-32 29-16 17-8ZM32-15C54-20 77-13 91-1 68-3 46-4 32-15ZM48-24C50-49 63-62 79-73 74-55 63-38 48-24ZM68-35C96-42 119-34 135-22 111-20 91-23 68-35ZM80-43C84-67 98-83 115-94 110-74 96-57 80-43ZM102-58C125-67 146-64 163-59 142-50 120-51 102-58ZM117-67C129-89 149-98 171-109 156-91 138-75 117-67Z" />
+        </g>
       </defs>
 
       <template v-if="pattern === 'fluid'">
@@ -52,15 +91,28 @@ function contour(index) {
           :stroke-opacity="index === 7 ? '.64' : '.38'"
           :stroke-width="index === 7 ? 3.5 : 2" />
       </template>
-      <template v-else-if="['seigaiha', 'asanoha', 'kikko'].includes(pattern)">
+      <template v-else-if="['seigaiha', 'asanoha'].includes(pattern)">
         <rect width="960" height="420" :fill="`url(#${id}-tile)`" :mask="`url(#${id}-mask)`" />
-        <path v-if="pattern === 'kikko'" fill="none" :stroke="accent" stroke-width="2.8" stroke-opacity=".65"
-          d="M804 294h48l24 42-24 42h-48l-24-42Z" />
       </template>
+      <g v-else-if="pattern === 'kikko'" :mask="`url(#${id}-mask)`">
+        <rect width="960" height="420" :fill="`url(#${id}-tile)`" />
+        <g v-for="cell in ceramicCells" :key="`${cell.column}-${cell.row}`"
+          :transform="`translate(${36 + cell.column * 72} ${42 + cell.row * 84 - cell.column % 2 * 42})`">
+          <path :d="hexagon" :fill="tint" :fill-opacity="cell.fill" />
+          <path v-if="cell.fill >= .14" d="M-48 0 0-8 48 0 24 42h-48Z" :fill="tint" fill-opacity=".085" />
+          <path v-if="cell.glazed" :d="hexagon" fill="none" :stroke="accent" stroke-opacity=".67" stroke-width="2.65" />
+        </g>
+      </g>
       <template v-else-if="pattern === 'kumo'">
-        <path :fill="tint" fill-opacity=".11" :stroke="tint" stroke-opacity=".32" stroke-width="2" d="M208 420h752V251h-62c-10-48-64-65-107-39-21-57-94-68-129-20-40-51-119-35-132 23h-79c48 0 57 54 10 54H328c-49 0-49 48 0 48h49c29 0 29 35-4 35H248c-59 0-62 44-40 68Z" />
-        <path :fill="tint" fill-opacity=".14" :stroke="tint" stroke-opacity=".36" stroke-width="2" d="M425 420h535V292h-48c-13-47-75-62-108-23-30-52-103-46-125 3H573c32 0 27 37-8 37H445c-42 0-44 39-2 39h52c31 0 32 33 0 33h-40c-28 0-30 27-30 39Z" />
-        <path fill="none" :stroke="accent" stroke-opacity=".57" stroke-width="3" d="M573 372h125c21-37 81-42 109-6 27-42 85-51 122-10h47" />
+        <g :fill="`url(#${id}-mist)`" :stroke="tint" stroke-width="1.8">
+          <path stroke-opacity=".23" d="M471 206h118c22 0 34-8 40-23 14-34 57-44 85-18 9-39 54-60 91-48 21 7 38 24 48 45 25-21 63-14 83 9h94v117H505c-25 0-28-26 0-26h83c21 0 21-21 0-21H470c-29 0-28-35 1-35Z" />
+          <path stroke-opacity=".30" d="M304 300h190c29 0 29-30 2-30h-34c-30 0-29-34 2-34h83c21 0 33-9 40-24 16-31 57-38 84-13 19-32 64-46 99-30 19 8 34 24 42 43 22-19 58-18 78 4 8 9 19 14 33 14h111v223H421c-28 0-29-65 0-65h62c26 0 25-28 0-28H305c-48 0-48-60-1-60Z" />
+          <path stroke-opacity=".39" d="M417 395h147c31 0 31-28 4-28h-26c-28 0-30-32-1-32h117c20 0 31-7 38-20 18-32 56-39 84-18 22-36 71-45 103-22 16 11 27 24 35 41 21-11 43-8 59 3h60v126H416c-38 0-36-50 1-50Z" />
+        </g>
+        <g fill="none" stroke-linecap="round">
+          <path :stroke="tint" stroke-opacity=".24" stroke-width="2" d="M391 173h152q18 0 27-12M454 185h55m201-68h25q16 0 24-12M311 324h130m-83 12h74M564 350h92q29 0 41-17" />
+          <path :stroke="accent" stroke-opacity=".59" stroke-width="2.8" d="M699 319c17-31 55-37 81-16 19-30 61-42 91-23" />
+        </g>
       </template>
       <template v-else-if="pattern === 'musubi'">
         <path v-for="index in 8" :key="index" :transform="`translate(${index * 22} ${-index * 7})`"
@@ -79,10 +131,16 @@ function contour(index) {
         <path fill="none" :stroke="accent" stroke-opacity=".67" stroke-width="3" d="M224 420 708 152 960 52" />
       </template>
       <template v-else-if="pattern === 'take'">
-        <g v-for="index in 8" :key="index" :transform="`translate(${294 + index * 79} ${176 - index * 15 + index % 3 * 27}) rotate(16)`">
-          <path fill="none" :stroke="index === 6 ? accent : tint" :stroke-opacity="index === 6 ? '.68' : '.42'"
-            stroke-width="4" d="M0-15v365M-5 48H5m-10 56h10m-10 57h10m-10 57h10" />
-          <path :fill="tint" fill-opacity=".23" d="M0 49C-23 15-50 14-81-1-54 38-32 47 0 49ZM0 79C23 45 49 44 78 31 61 69 36 81 0 79ZM0 108C-28 74-56 76-83 63-58 100-29 110 0 108ZM0 141C26 109 56 109 87 94 68 128 39 142 0 141ZM0 181C-24 146-55 145-82 133-61 175-30 183 0 181ZM0 220C23 187 51 181 77 169 66 208 30 223 0 220Z" />
+        <g v-for="stem in bamboo" :key="stem.x" :opacity="stem.opacity"
+          :transform="`translate(${stem.x} 465) rotate(${stem.angle}) scale(${stem.scale})`">
+          <path fill="none" :stroke="tint" stroke-width="4.3" stroke-linecap="round"
+            d="M0 0Q-19-151 0-295q5-35 9-73M-12-85l12-1m-13-73 12-1m-8-73h12m-3-62 11 1" />
+          <path v-if="stem.highlight" fill="none" :stroke="accent" stroke-width="3.2" stroke-linecap="round"
+            d="M-5-234q1-28 5-61l7-57" />
+          <use :href="`#${id}-spray`" opacity=".7" transform="translate(-6 -233) rotate(-12) scale(-.76 .82)" />
+          <use :href="`#${id}-spray`" opacity=".61" transform="translate(-7 -159) rotate(7) scale(.80 .69)" />
+          <use :href="`#${id}-spray`" opacity=".49" transform="translate(-7 -85) rotate(10) scale(-.67 .66)" />
+          <use :href="`#${id}-spray`" opacity=".66" transform="translate(0 -295) rotate(-11) scale(.58 .67)" />
         </g>
       </template>
     </svg>

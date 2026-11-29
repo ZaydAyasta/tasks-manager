@@ -9,7 +9,7 @@ import AppearancePattern from '../../shared/components/AppearancePattern.vue'
 import BaseModal from '../../shared/components/BaseModal.vue'
 import WorkspaceNavigation from './WorkspaceNavigation.vue'
 import logo from '../../shared/assets/nakama-logo.png'
-import mark from '../../shared/assets/nakama-mark.png'
+import mark from '../../shared/assets/nakama-symbol.svg'
 import { roleLabel } from '../../shared/presentation'
 
 const auth = useAuthStore()
@@ -82,7 +82,7 @@ onBeforeUnmount(() => compactViewport?.removeEventListener('change', closeMenuOn
       <header class="workspace-topbar">
         <div class="workspace-topbar-start">
           <button type="button" class="button secondary mobile-menu-button" aria-haspopup="dialog" aria-controls="workspace-menu" @click="menuOpen = true">Menú</button>
-          <img class="workspace-mark" :src="mark" alt="Nakama" width="36" height="36" />
+          <img class="workspace-mark" :src="mark" alt="Nakama" width="34" height="34" />
           <div class="workspace-location"><small>Nakama · Proyectos</small><strong>{{ route.meta.title || 'Espacio de trabajo' }}</strong></div>
         </div>
         <div class="workspace-session">
