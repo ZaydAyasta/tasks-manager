@@ -3,22 +3,31 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useNotificationsStore } from '../../modules/notifications/notifications.store'
 import { useAuthStore } from '../stores/auth.store'
+import { useAppearanceStore } from '../stores/appearance.store'
+import { appearanceColors } from '../../shared/appearance'
+import AppearancePattern from '../../shared/components/AppearancePattern.vue'
 import BaseModal from '../../shared/components/BaseModal.vue'
 import WorkspaceNavigation from './WorkspaceNavigation.vue'
 import logo from '../../shared/assets/nakama-logo.png'
+import mark from '../../shared/assets/nakama-mark.png'
 import { roleLabel } from '../../shared/presentation'
 
 const auth = useAuthStore()
+const appearance = useAppearanceStore()
 const notificationsStore = useNotificationsStore()
 const router = useRouter()
 const route = useRoute()
 const menuOpen = ref(false)
 const logoutPending = ref(false)
 const logoutError = ref('')
-const account = { to: '/account', label: 'Mi cuenta', description: 'Cambia tu contraseña' }
+const account = computed(() => ({
+  to: '/account',
+  label: 'Mi cuenta',
+  description: auth.user?.mustChangePassword ? 'Cambia tu contraseña' : 'Contraseña y apariencia'
+}))
 
 const navigation = computed(() => {
-  if (auth.user?.mustChangePassword) return [account]
+  if (auth.user?.mustChangePassword) return [account.value]
 
   const work = { to: '/my-work', label: 'Mi trabajo', description: 'Abre tus tareas asignadas' }
   const projects = { to: '/projects', label: auth.isAdmin ? 'Proyectos' : 'Mis proyectos', description: 'Revisa el tablero y el equipo' }
@@ -30,7 +39,7 @@ const navigation = computed(() => {
       ]
     : [work, projects]
 
-  return [...primary, { to: '/notifications', label: 'Notificaciones', description: 'Consulta las novedades' }, account]
+  return [...primary, { to: '/notifications', label: 'Notificaciones', description: 'Consulta las novedades' }, account.value]
 })
 
 const home = computed(() => auth.user?.mustChangePassword ? '/account' : auth.isAdmin ? '/dashboard' : '/my-work')
@@ -73,6 +82,7 @@ onBeforeUnmount(() => compactViewport?.removeEventListener('change', closeMenuOn
       <header class="workspace-topbar">
         <div class="workspace-topbar-start">
           <button type="button" class="button secondary mobile-menu-button" aria-haspopup="dialog" aria-controls="workspace-menu" @click="menuOpen = true">Menú</button>
+          <img class="workspace-mark" :src="mark" alt="Nakama" width="36" height="36" />
           <div class="workspace-location"><small>Nakama · Proyectos</small><strong>{{ route.meta.title || 'Espacio de trabajo' }}</strong></div>
         </div>
         <div class="workspace-session">
@@ -80,7 +90,9 @@ onBeforeUnmount(() => compactViewport?.removeEventListener('change', closeMenuOn
           <button type="button" class="button secondary" :disabled="logoutPending" @click="logout">Cerrar sesión</button>
         </div>
       </header>
-      <main id="contenido" tabindex="-1">
+      <main id="contenido" tabindex="-1" :style="appearanceColors(appearance.current.palette)">
+        <AppearancePattern v-if="appearance.current.pattern !== 'plain'" class="workspace-art"
+          :pattern="appearance.current.pattern" :palette="appearance.current.palette" />
         <p v-if="logoutError" class="workspace-alert form-error" role="alert">{{ logoutError }}</p>
         <RouterView :key="route.path" />
       </main>

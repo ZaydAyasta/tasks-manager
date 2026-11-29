@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../app/stores/auth.store'
 import { apiMessage } from '../../app/services/api'
+import AppearanceSettings from './AppearanceSettings.vue'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -43,5 +44,6 @@ async function save() {
         <button class="button primary" :disabled="busy">{{ busy ? 'Guardando...' : 'Guardar contraseña' }}</button>
       </form>
     </section>
+    <AppearanceSettings v-if="auth.user?.id && !auth.user.mustChangePassword" />
   </section>
 </template>
