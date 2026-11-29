@@ -36,9 +36,14 @@ public sealed class NotificationsApiTests(PostgresApiFactory factory)
     [PostgresFact]
     public async Task Preferences_read_state_filters_and_read_all_are_scoped_to_recipient()
     {
-        await factory.ResetDatabaseAsync(); using var admin = await factory.CreateAdminClientAsync(); var owner = await factory.CreateUserAsync(admin, "notify-owner3@test.local"); var member = await factory.CreateUserAsync(admin, "notify-member3@test.local"); var setup = await Setup(admin, owner.Id, member.Id); using var memberClient = await factory.CreateAuthenticatedClientAsync(member.Email, PostgresApiFactory.DefaultPassword);
+        await factory.ResetDatabaseAsync();
+        using var admin = await factory.CreateAdminClientAsync();
+        var owner = await factory.CreateUserAsync(admin, "notify-owner3@test.local");
+        var member = await factory.CreateUserAsync(admin, "notify-member3@test.local");
+        using var memberClient = await factory.CreateAuthenticatedClientAsync(member.Email, PostgresApiFactory.DefaultPassword);
         var prefs = await memberClient.GetFromJsonAsync<List<PreferenceResponse>>("/api/me/notification-preferences"); Assert.NotNull(prefs); Assert.All(prefs!, p => Assert.True(p.Enabled));
         Assert.Equal(HttpStatusCode.NoContent, (await memberClient.PutAsJsonAsync("/api/me/notification-preferences/TaskAssigned", new { enabled = false })).StatusCode);
+        await Setup(admin, owner.Id, member.Id);
         var unread = await memberClient.GetFromJsonAsync<NotificationCountResponse>("/api/me/notifications/unread-count"); Assert.Equal(0, unread!.Count);
         var list = await memberClient.GetFromJsonAsync<NotificationFeedResponse>("/api/me/notifications?unreadOnly=true"); Assert.Empty(list!.Items);
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateAnonymousClient().GetAsync("/api/me/notifications")).StatusCode);

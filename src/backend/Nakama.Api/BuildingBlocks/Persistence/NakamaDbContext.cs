@@ -24,6 +24,8 @@ public sealed class NakamaDbContext(DbContextOptions<NakamaDbContext> options) :
     public DbSet<TaskAttachment> TaskAttachments => Set<TaskAttachment>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    internal DbSet<DesktopSubscription> DesktopSubscriptions => Set<DesktopSubscription>();
+    internal DbSet<DesktopDelivery> DesktopDeliveries => Set<DesktopDelivery>();
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

@@ -57,6 +57,12 @@ Para evaluar Nakama con un proyecto y tres cuentas sintéticas, usa PowerShell 7
 
 Abre `http://localhost:5511`. La terminal de la API indica dónde quedaron las credenciales generadas para Ana (administradora), Diego (colaborador) y Lucía (sin acceso al proyecto de muestra). El script usa `ConnectionStrings__NakamaDemoDatabase` o una conexión PostgreSQL local de los secretos de desarrollo y crea una base dedicada. Para recorrer las tareas y el historial, usa la [guía del piloto](docs/operations/pilot-smoke-test.md).
 
+### Avisos de escritorio
+
+El contador de la pestaña consulta las notificaciones sin leer aun cuando los avisos de escritorio estén desactivados. Para habilitar Web Push, aplica las migraciones del backend y configura una pareja VAPID persistente en los secretos de la API. Puedes generarla con `npx web-push generate-vapid-keys`. Usa las variables `WebPush__PublicKey`, `WebPush__PrivateKey` y `WebPush__Subject` en el entorno del backend. El contacto VAPID debe ser una dirección `mailto:` o una URL HTTPS. En desarrollo puedes usar las claves equivalentes `WebPush:PublicKey`, `WebPush:PrivateKey` y `WebPush:Subject` de `dotnet user-secrets`.
+
+Abre **Notificaciones → Activar avisos en este equipo** desde un navegador compatible en HTTPS o en localhost. Los avisos de escritorio cubren asignaciones, solicitudes de revisión o de cambios y bloqueos reportados, según las preferencias del destinatario. Si el navegador permite avisos pero Web Push no está disponible, Nakama puede avisar mientras la pestaña siga abierta y lo indica en Preferencias. Los mensajes contienen categorías genéricas y abren la tarea con los permisos vigentes. El cierre de sesión explícito desactiva la entrega vinculada a esa sesión. Si reemplazas las claves VAPID, vuelve a activar los avisos en cada navegador.
+
 ### Desarrollo sin los datos de demostración
 
 1. Configura PostgreSQL, JWT y el primer administrador siguiendo [Configuración local](#configuración-local) y [Autenticación en Development](#authentication-development-setup).

@@ -136,6 +136,7 @@ app.UseCors("Frontend");
 app.UseAuthentication();
 app.Use(CsrfProtection.ValidateAsync);
 app.UseAuthorization();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
 {

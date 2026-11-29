@@ -15,16 +15,23 @@ const passwordId = useId()
 const error = ref(route.query.error === 'unavailable' ? 'No se pudo conectar con el servidor. Comprueba que esté disponible e inténtalo de nuevo.' : '')
 const submitting = ref(false)
 
+function internalRedirect(value) {
+  if (typeof value !== 'string' || !/^\/(?!\/)/.test(value) || /[\\\u0000-\u0020\u007f]/.test(value)) return null
+  const target = new URL(value, window.location.origin)
+  return target.origin === window.location.origin && !target.pathname.startsWith('//')
+    ? target.pathname + target.search + target.hash
+    : null
+}
+
 async function submit() {
   error.value = ''
   submitting.value = true
 
   try {
     const user = await auth.login({ email: email.value, password: password.value })
-    const redirect = route.query.redirect
-    const safeRedirect = typeof redirect === 'string' && /^\/(?!\/)/.test(redirect) && !redirect.includes('\\')
+    const redirect = internalRedirect(route.query.redirect)
     const landing = user.role === 'Admin' ? '/dashboard' : '/my-work'
-    await router.replace(user.mustChangePassword ? '/account' : safeRedirect ? redirect : landing)
+    await router.replace(user.mustChangePassword ? '/account' : redirect ?? landing)
   } catch (cause) {
     error.value = [0, 429].includes(cause?.status) ? cause.message : 'El usuario o la contraseña son incorrectos.'
   } finally {

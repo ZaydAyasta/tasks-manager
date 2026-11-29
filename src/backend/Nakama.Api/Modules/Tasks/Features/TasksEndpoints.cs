@@ -47,7 +47,8 @@ internal static class TasksEndpoints
     private static IResult Problem(string type, string title, int status, string? detail = null) => Results.Problem(type: $"https://nakama/errors/{type}", title: title, detail: detail, statusCode: status);
     private static bool IsClosed(Project project) => project.Status is ProjectStatus.Completed or ProjectStatus.Cancelled;
 
-    private static async Task<IResult> Create(Guid projectId, CreateTaskRequest request, NakamaDbContext db, IClock clock, IActivityRecorder activities, ICurrentUser currentUser, CancellationToken ct)
+    private static async Task<IResult> Create(Guid projectId, CreateTaskRequest request, NakamaDbContext db, IClock clock,
+        IActivityRecorder activities, INotificationWriter notifications, ICurrentUser currentUser, CancellationToken ct)
     {
         var project = await db.Projects.SingleOrDefaultAsync(x => x.Id == projectId, ct);
         if (project is null) return Problem("project-not-found", "No existe el proyecto.", 404);
@@ -75,6 +76,8 @@ internal static class TasksEndpoints
             db.Tasks.Add(task);
             db.TaskAssignees.AddRange(assigneeIds.Select(userId => TaskAssignee.Create(task.Id, userId, clock)));
             activities.Record(projectId, task.Id, ActivityType.TaskCreated, new { task.Title, stageId });
+            await notifications.WriteAsync(assigneeIds, creatorId, NotificationType.TaskAssigned,
+                task.ProjectId, task.Id, new { taskTitle = task.Title }, ct);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/tasks/{task.Id}", await Response(task, db, ct));
         }

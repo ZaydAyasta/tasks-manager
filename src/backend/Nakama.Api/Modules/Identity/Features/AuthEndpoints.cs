@@ -110,7 +110,13 @@ internal static class AuthEndpoints
         var fingerprint = RevokedSession.FingerprintOf(currentUser.CsrfToken);
         var expiresAt = DateTimeOffset.FromUnixTimeSeconds(expiration);
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            WITH expired AS (DELETE FROM revoked_sessions WHERE expires_at <= {clock.UtcNow})
+            WITH expired AS (
+                DELETE FROM revoked_sessions
+                WHERE expires_at <= {clock.UtcNow}
+                  AND NOT EXISTS (SELECT 1 FROM desktop_subscriptions WHERE "SessionFingerprint" = revoked_sessions.fingerprint)
+            ), stopped_push AS (
+                DELETE FROM desktop_subscriptions WHERE "SessionFingerprint" = {fingerprint} AND "UserId" = {currentUser.UserId}
+            )
             INSERT INTO revoked_sessions (fingerprint, expires_at) VALUES ({fingerprint}, {expiresAt})
             ON CONFLICT (fingerprint) DO NOTHING
             """, ct);

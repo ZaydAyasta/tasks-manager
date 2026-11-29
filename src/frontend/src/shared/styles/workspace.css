@@ -179,6 +179,11 @@
 .dashboard-summary-card strong { color: var(--heading); }
 .dashboard-project-grid, .project-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .notification-preferences { top: 92px; }
+.desktop-notification-settings { display: grid; gap: 8px; padding: 0 0 16px; margin: 16px 0; border-bottom: 1px solid var(--line); }
+.desktop-notification-settings h3 { margin: 0; color: var(--heading); font-size: 1rem; }
+.desktop-notification-settings p { margin: 0; color: var(--muted); font-size: .9rem; }
+.desktop-notification-settings .form-error { color: var(--red); }
+.desktop-notification-settings button { justify-self: start; text-align: left; }
 .project-activity :is(ol, .form-error) { margin-bottom: 16px; }
 .project-activity time { display: block; color: var(--muted); font-size: .87rem; }
 .project-activity a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }

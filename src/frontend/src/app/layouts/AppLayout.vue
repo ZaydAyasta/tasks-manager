@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useNotificationsStore } from '../../modules/notifications/notifications.store'
+import { closeDesktopNotifications, disableOpenTabAlerts, isDesktopNotificationEvent, refreshOpenTabAlerts, syncDesktopSubscription } from '../../modules/notifications/desktop-notifications'
 import { useAuthStore } from '../stores/auth.store'
 import { useAppearanceStore } from '../stores/appearance.store'
 import { appearanceColors } from '../../shared/appearance'
@@ -45,6 +46,21 @@ const navigation = computed(() => {
 const home = computed(() => auth.user?.mustChangePassword ? '/account' : auth.isAdmin ? '/dashboard' : '/my-work')
 const activeSection = computed(() => route.path?.startsWith('/projects/') || route.path?.startsWith('/tasks/') ? '/projects' : undefined)
 let compactViewport
+let notificationTimer
+
+function refreshUnreadCount() {
+  if (!auth.isAuthenticated || auth.user?.mustChangePassword) return
+  notificationsStore.loadUnreadCount().catch(() => {})
+  refreshOpenTabAlerts(auth.user?.id, () => auth.user?.id).catch(() => {})
+}
+
+function refreshWhenVisible() {
+  if (document.visibilityState === 'visible') refreshUnreadCount()
+}
+
+function onWorkerMessage(event) {
+  if (isDesktopNotificationEvent(event)) refreshUnreadCount()
+}
 function closeMenuOnDesktop({ matches }) {
   if (!matches) menuOpen.value = false
 }
@@ -53,8 +69,11 @@ async function logout() {
   logoutPending.value = true
   logoutError.value = ''
   try {
+    const userId = auth.user?.id
     await auth.logout()
+    disableOpenTabAlerts(userId)
     notificationsStore.reset()
+    closeDesktopNotifications().catch(() => {})
     await router.push('/login')
   } catch {
     logoutError.value = 'No se pudo cerrar la sesión. Inténtalo de nuevo.'
@@ -66,9 +85,22 @@ async function logout() {
 onMounted(() => {
   compactViewport = window.matchMedia?.('(max-width: 960px)')
   compactViewport?.addEventListener('change', closeMenuOnDesktop)
-  if (auth.isAuthenticated && !auth.user?.mustChangePassword) notificationsStore.loadUnreadCount().catch(() => {})
+  refreshUnreadCount()
+  if (auth.isAuthenticated && !auth.user?.mustChangePassword) syncDesktopSubscription().catch(() => {})
+  notificationTimer = window.setInterval(refreshUnreadCount, 45_000)
+  document.addEventListener('visibilitychange', refreshWhenVisible)
+  window.addEventListener('focus', refreshUnreadCount)
+  window.addEventListener('online', refreshUnreadCount)
+  navigator.serviceWorker?.addEventListener('message', onWorkerMessage)
 })
-onBeforeUnmount(() => compactViewport?.removeEventListener('change', closeMenuOnDesktop))
+onBeforeUnmount(() => {
+  compactViewport?.removeEventListener('change', closeMenuOnDesktop)
+  window.clearInterval(notificationTimer)
+  document.removeEventListener('visibilitychange', refreshWhenVisible)
+  window.removeEventListener('focus', refreshUnreadCount)
+  window.removeEventListener('online', refreshUnreadCount)
+  navigator.serviceWorker?.removeEventListener('message', onWorkerMessage)
+})
 </script>
 
 <template>

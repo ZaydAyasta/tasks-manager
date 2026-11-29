@@ -6,6 +6,7 @@ import { notificationPreferenceLabels, presentNotification } from './notificatio
 import { notificationsService } from './notifications.service'
 import { useNotificationsStore } from './notifications.store'
 import { appendUnique } from '../../shared/presentation'
+import DesktopNotificationSettings from './DesktopNotificationSettings.vue'
 
 const router = useRouter()
 const notificationsStore = useNotificationsStore()
@@ -156,6 +157,7 @@ onMounted(async () => {
 
       <aside class="notification-preferences detail-section">
         <header><div><h2>Preferencias</h2><p>Elige qué actividad quieres recibir en la aplicación.</p></div></header>
+        <DesktopNotificationSettings />
         <div class="preference-list">
           <label v-for="preference in preferences" :key="preference.type" class="preference-row">
             <span>{{ notificationPreferenceLabels[preference.type] || preference.type }}</span>

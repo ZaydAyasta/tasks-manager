@@ -11,8 +11,8 @@ export const notificationsService = {
     return api(`/api/me/notifications${suffix}`)
   },
 
-  unreadCount() {
-    return api('/api/me/notifications/unread-count')
+  unreadCount({ signal } = {}) {
+    return api('/api/me/notifications/unread-count', { signal })
   },
 
   markRead(id) {
@@ -32,5 +32,25 @@ export const notificationsService = {
       method: 'PUT',
       body: { enabled }
     })
+  },
+
+  getDesktopSettings() {
+    return api('/api/me/desktop-notifications')
+  },
+
+  restoreDesktop(endpoint) {
+    return api('/api/me/desktop-notifications/current', { method: 'POST', body: { endpoint } })
+  },
+
+  enableDesktop(subscription) {
+    const { endpoint, keys } = subscription.toJSON()
+    return api('/api/me/desktop-notifications', {
+      method: 'PUT',
+      body: { endpoint, publicKey: keys?.p256dh, authSecret: keys?.auth }
+    })
+  },
+
+  disableDesktop() {
+    return api('/api/me/desktop-notifications', { method: 'DELETE' })
   }
 }

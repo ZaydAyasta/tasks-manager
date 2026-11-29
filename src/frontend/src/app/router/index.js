@@ -53,5 +53,4 @@ export const restoreSessionOrRedirect = async (to, auth) => {
 }
 const router = createRouter({ history: createWebHistory(), routes })
 router.beforeEach(to => restoreSessionOrRedirect(to, useAuthStore()))
-router.afterEach(to => { document.title = to.meta.title ? `${to.meta.title} | Nakama` : 'Nakama' })
 export default router
