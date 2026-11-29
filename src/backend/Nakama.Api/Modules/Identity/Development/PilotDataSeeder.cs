@@ -15,6 +15,7 @@ public sealed class PilotDataOptions
 
     public bool Enabled { get; init; }
     public bool AdoptExistingProject { get; init; }
+    public bool SeedOnlyIfEmpty { get; init; }
     public string? AdminPassword { get; init; }
     public string? CollaboratorPassword { get; init; }
     public string? NonMemberPassword { get; init; }
@@ -65,6 +66,11 @@ public static class PilotDataSeeder
         ArgumentNullException.ThrowIfNull(passwordHasher);
         ArgumentNullException.ThrowIfNull(options);
         ValidateOptions(options);
+
+        if (options.SeedOnlyIfEmpty && await dbContext.Users.AnyAsync(cancellationToken))
+        {
+            return;
+        }
 
         var project = await dbContext.Projects.SingleOrDefaultAsync(project => project.Name == ProjectName, cancellationToken);
         if (project is not null && project.Status != ProjectStatus.Active)

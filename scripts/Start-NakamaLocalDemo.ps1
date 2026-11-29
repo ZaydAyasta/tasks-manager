@@ -73,6 +73,7 @@ $env:DevelopmentBootstrap__Admin__Email = ' '
 $env:DevelopmentBootstrap__Admin__Password = ' '
 $env:DevelopmentBootstrap__PilotData__Enabled = 'true'
 $env:DevelopmentBootstrap__PilotData__AdoptExistingProject = 'false'
+$env:DevelopmentBootstrap__PilotData__SeedOnlyIfEmpty = 'true'
 $env:DevelopmentBootstrap__PilotData__AdminPassword = $demo.admin.password
 $env:DevelopmentBootstrap__PilotData__CollaboratorPassword = $demo.collaborator.password
 $env:DevelopmentBootstrap__PilotData__NonMemberPassword = $demo.outsider.password
