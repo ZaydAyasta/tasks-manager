@@ -15,7 +15,7 @@ Centraliza el ciclo de trabajo de un proyecto: desde crear su estructura y asign
 - Comentarios, adjuntos privados y registro de actividad inmutable por proyecto y tarea.
 - Notificaciones dentro de la aplicación y preferencias por tipo de evento.
 - Dashboard administrativo para identificar proyectos, tareas prioritarias, bloqueos y trabajo en revisión.
-- Vista **Mi trabajo** para que cada colaborador vea sólo sus tareas activas.
+- Vista **Mi trabajo** que abre con las tareas activas asignadas y permite consultar otras mediante filtros.
 
 ## Roles
 
@@ -45,6 +45,20 @@ Las autorizaciones se validan también en la API: un usuario no puede actuar com
 
 ## Inicio rápido local
 
+Para evaluar Nakama con un proyecto y tres cuentas sintéticas, usa PowerShell 7, .NET 10 con `dotnet-ef`, Node y PostgreSQL local. Inicia la demostración en dos terminales desde la raíz:
+
+```powershell
+.\scripts\Start-NakamaLocalDemo.ps1 Api
+```
+
+```powershell
+.\scripts\Start-NakamaLocalDemo.ps1 Frontend
+```
+
+Abre `http://localhost:5511`. La terminal de la API indica dónde quedaron las credenciales generadas para Ana (administradora), Diego (colaborador) y Lucía (sin acceso al proyecto de muestra). El script usa `ConnectionStrings__NakamaDemoDatabase` o una conexión PostgreSQL local de los secretos de desarrollo y crea una base dedicada. Para recorrer las tareas y el historial, usa la [guía del piloto](docs/operations/pilot-smoke-test.md).
+
+### Desarrollo sin los datos de demostración
+
 1. Configura PostgreSQL, JWT y el primer administrador siguiendo [Configuración local](#configuración-local) y [Autenticación en Development](#authentication-development-setup).
 2. Inicia la API en `http://localhost:5000`:
 
@@ -56,8 +70,8 @@ Las autorizaciones se validan también en la API: un usuario no puede actuar com
 
    ```powershell
    cd src/frontend
-   Copy-Item .env.example .env
-   npm install
+   $env:VITE_API_BASE_URL = 'http://localhost:5000'
+   npm ci
    npm run dev
    ```
 
@@ -78,15 +92,15 @@ Para instalación y build reproducibles use Node 24.15.0 (definido en `src/front
 
 ```powershell
 cd src/frontend
-Copy-Item .env.example .env
-npm install
+$env:VITE_API_BASE_URL = 'http://localhost:5000'
+npm ci
 npm run dev
 ```
 
-`VITE_API_BASE_URL` configura la URL de la API; el ejemplo de localhost es exclusivamente para Development. Todo build de Production debe definir la URL HTTPS desplegada.
+`VITE_API_BASE_URL` configura la URL de la API. El ejemplo de localhost es para Development. Vite también lee los archivos `.env` de la raíz del repositorio. El build exige una URL HTTPS válida y detiene la compilación si falta o no cumple el formato.
 Inicie antes la API con las credenciales JWT y PostgreSQL indicadas más abajo. En desarrollo, la API acepta por CORS `http://localhost:5173`; puede modificar `Cors:AllowedOrigins` si usa otro origen.
 
-El login consume `POST /api/auth/login` y la restauración de sesión verifica siempre `GET /api/auth/me`. En Production la API entrega la sesión mediante una cookie `HttpOnly`; el frontend no persiste el access token. Las mutaciones autenticadas incluyen un token CSRF ligado a esa sesión.
+El login consume `POST /api/auth/login` y la restauración de sesión verifica siempre `GET /api/auth/me`. En Production la API entrega la sesión mediante una cookie `HttpOnly` y el frontend mantiene el estado de la sesión en memoria. Las mutaciones autenticadas incluyen un token CSRF ligado a esa sesión. Cerrar sesión revoca esa sesión en el servidor. Cambiar la contraseña o desactivar la cuenta invalida sus sesiones anteriores.
 
 Los Admin pueden configurar el trabajo desde **Proyectos**: crear un proyecto, definir sus etapas y equipo, y luego crear/organizar las tareas desde el tablero. Todas las mutaciones vuelven a consultar la API para respetar la concurrencia del backend.
 
@@ -136,6 +150,8 @@ dotnet run --project src/backend/Nakama.Api
 Use `POST /api/auth/login` with `{ "email": "...", "password": "..." }` and `GET /api/auth/me` to restore the authenticated session. In Production the browser receives an HttpOnly cookie and must send the `X-Nakama-Csrf` value returned by login or `/me` for authenticated mutations. User creation requires an Admin session and a password of at least eight characters.
 
 Las pruebas de integración usan exclusivamente `ConnectionStrings:NakamaTestDatabase`. La base debe ser dedicada: la suite la elimina y recrea antes de cada escenario, por lo que el usuario PostgreSQL necesita permisos para crear y eliminar esa base. No configure esa cadena con una base de desarrollo.
+
+El [workflow de CI](.github/workflows/ci.yml) compila la solución, ejecuta las pruebas con PostgreSQL temporal y verifica las pruebas y el build del frontend.
 
 Los actores de Projects, Tasks, Blockers, Subtasks, Dependencies, Comments y Activity se toman exclusivamente de la sesión autenticada; las solicitudes no aceptan `createdByUserId`, reporter IDs ni actor IDs. Los cambios concurrentes se protegen con `Version` y devuelven `409` cuando corresponde.
 

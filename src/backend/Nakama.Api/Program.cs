@@ -13,10 +13,13 @@ using Nakama.Api.Modules.Tasks;
 using Serilog;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.HostFiltering;
 using Microsoft.IdentityModel.Tokens;
 using Nakama.Api.Modules.Identity.Authentication;
+using Nakama.Api.Modules.Identity.Domain;
 using System.Text;
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 var hostingPort = builder.Configuration["PORT"];
@@ -25,6 +28,16 @@ if (int.TryParse(hostingPort, out var port) && port is > 0 and <= 65535)
     builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 }
 var runtimeSettings = RuntimeConfiguration.Validate(builder.Configuration, builder.Environment.EnvironmentName);
+var allowedHosts = builder.Configuration["AllowedHosts"]!
+    .Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+builder.Services.AddHostFiltering(options =>
+{
+    options.AllowedHosts.Clear();
+    foreach (var host in allowedHosts)
+    {
+        options.AllowedHosts.Add(host);
+    }
+});
 
 builder.Host.UseSerilog((context, services, configuration) => configuration
     .ReadFrom.Configuration(context.Configuration)
@@ -60,6 +73,23 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
         options.Events = new JwtBearerEvents
         {
+            OnTokenValidated = async context =>
+            {
+                var subject = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                var proof = context.Principal?.FindFirst(CsrfProtection.ClaimType)?.Value;
+                var version = context.Principal?.FindFirst("security_version")?.Value ?? "0";
+                if (!Guid.TryParse(subject, out var id) || string.IsNullOrEmpty(proof) || !int.TryParse(version, out var tokenVersion))
+                {
+                    context.Fail("Invalid session.");
+                    return;
+                }
+
+                var db = context.HttpContext.RequestServices.GetRequiredService<NakamaDbContext>();
+                var fingerprint = RevokedSession.FingerprintOf(proof);
+                var valid = await db.Users.AnyAsync(user => user.Id == id && user.SecurityVersion == tokenVersion
+                    && !db.RevokedSessions.Any(session => session.Fingerprint == fingerprint), context.HttpContext.RequestAborted);
+                if (!valid) context.Fail("Session revoked.");
+            },
             OnMessageReceived = context =>
             {
                 var cookieToken = context.Request.Cookies["nakama.access-token"];
