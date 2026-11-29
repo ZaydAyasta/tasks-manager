@@ -113,7 +113,7 @@
 .dashboard-section-header h2 { font-size: 20px; letter-spacing: -.03em; }
 .dashboard-project-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 12px; }
 .dashboard-project-card { display: grid; gap: 13px; padding: 17px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); transition: transform .16s, box-shadow .16s; }
-.dashboard-project-card:hover, .dashboard-project-card:focus-visible { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(16, 24, 40, .08); outline: none; }
+.dashboard-project-card:hover, .dashboard-project-card:focus-visible { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(16, 24, 40, .08); }
 .dashboard-project-card header { display: flex; justify-content: space-between; gap: 14px; }
 .dashboard-project-card h3 { margin: 9px 0 0; font-size: 15px; line-height: 1.35; }
 .dashboard-project-card header > strong { color: var(--blue-deep); font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: -.05em; }
@@ -124,10 +124,20 @@
 .dashboard-project-signals dt { color: var(--muted); font-size: 10px; }
 .dashboard-project-signals dd { margin: 3px 0 0; color: var(--ink); font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; }
 .attention-section { padding-top: 28px; border-top: 1px solid var(--line); }
-.attention-count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.attention-count {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--heading);
+  font-size: .875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
 .dashboard-attention-list { display: grid; gap: 7px; }
 .dashboard-attention-item { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); transition: transform .16s, box-shadow .16s; }
-.dashboard-attention-item:hover, .dashboard-attention-item:focus-visible { transform: translateX(2px); box-shadow: 0 6px 16px rgba(16, 24, 40, .07); outline: none; }
+.dashboard-attention-item:hover, .dashboard-attention-item:focus-visible { transform: translateX(2px); box-shadow: 0 6px 16px rgba(16, 24, 40, .07); }
 .attention-main { min-width: 0; }
 .attention-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .attention-title-row strong { margin-right: 4px; font-size: 14px; }

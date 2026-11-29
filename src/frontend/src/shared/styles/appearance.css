@@ -1,8 +1,13 @@
 .workspace-mark { flex: none; }
 
+.workspace-shell { --workspace-art-opacity: .32; }
+
 .workspace-shell main {
   --workspace-sidebar-span: 264px;
   --workspace-header-height: 72px;
+  --muted: #414d64;
+  --red: #961b13;
+  --orange: #813006;
   position: relative;
   isolation: isolate;
   min-height: calc(100dvh - var(--workspace-header-height));
@@ -30,6 +35,9 @@
   height: min(68dvh, 610px);
   background: transparent;
 }
+
+.workspace-art .appearance-drawing,
+.appearance-window .appearance-drawing { opacity: var(--workspace-art-opacity); }
 
 .appearance-card {
   max-width: 560px;
@@ -214,4 +222,8 @@
   .appearance-drawing { display: none; }
   .appearance-swatch { forced-color-adjust: none; }
   .appearance-options label:has(input:checked) { border-color: Highlight; }
+}
+
+@media (prefers-contrast: more) {
+  .workspace-art { display: none; }
 }
