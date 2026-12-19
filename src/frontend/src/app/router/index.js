@@ -9,6 +9,7 @@ import MyWorkView from '../../modules/work/MyWorkView.vue'
 import NotificationsView from '../../modules/notifications/NotificationsView.vue'
 import DashboardView from '../../modules/dashboard/DashboardView.vue'
 import BasicStateView from '../../shared/components/BasicStateView.vue'
+import NotFoundView from '../../shared/components/NotFoundView.vue'
 import UsersView from '../../modules/users/UsersView.vue'
 import AccountView from '../../modules/auth/AccountView.vue'
 
@@ -30,7 +31,7 @@ export const routes = [
       { path: '403', component: BasicStateView, props: { kind: 'forbidden' }, meta: { title: 'Acceso restringido' } }
     ]
   },
-  { path: '/:pathMatch(.*)*', component: BasicStateView, props: { kind: 'notFound' } }
+  { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView, meta: { title: 'Página no encontrada' } }
 ]
 export const resolveNavigation = (to, auth) => {
   if (to.meta.requiresAuth && !auth.isAuthenticated) return { path: '/login', query: { redirect: to.fullPath } }
@@ -44,7 +45,7 @@ export const restoreSessionOrRedirect = async (to, auth) => {
     try {
       await auth.restoreSession()
     } catch {
-      if (to.path === '/login') return
+      if (to.path === '/login' || to.name === 'not-found') return
       return { path: '/login', query: { redirect: to.fullPath, error: 'unavailable' } }
     }
   }

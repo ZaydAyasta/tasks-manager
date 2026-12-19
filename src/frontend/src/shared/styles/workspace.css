@@ -184,6 +184,19 @@
 .desktop-notification-settings p { margin: 0; color: var(--muted); font-size: .9rem; }
 .desktop-notification-settings .form-error { color: var(--red); }
 .desktop-notification-settings button { justify-self: start; text-align: left; }
+.desktop-notification-invite {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px;
+  max-width: 1224px; margin: 16px clamp(20px, 4vw, 48px) 0; padding: 14px 16px;
+  border: 1px solid var(--line); border-inline-start: 3px solid var(--focus); border-radius: var(--radius);
+  background: var(--paper);
+}
+.desktop-notification-invite strong { color: var(--heading); }
+.desktop-notification-invite p { margin: 2px 0 0; color: var(--muted); font-size: .9rem; }
+.desktop-notification-invite .form-error { color: var(--red); }
+.desktop-notification-invite-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 640px) {
+  .desktop-notification-invite { margin-inline: 16px; }
+}
 .project-activity :is(ol, .form-error) { margin-bottom: 16px; }
 .project-activity time { display: block; color: var(--muted); font-size: .87rem; }
 .project-activity a { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }

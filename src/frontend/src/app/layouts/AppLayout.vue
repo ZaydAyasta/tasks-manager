@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useNotificationsStore } from '../../modules/notifications/notifications.store'
+import DesktopNotificationSettings from '../../modules/notifications/DesktopNotificationSettings.vue'
 import { closeDesktopNotifications, disableOpenTabAlerts, isDesktopNotificationEvent, refreshOpenTabAlerts, syncDesktopSubscription } from '../../modules/notifications/desktop-notifications'
 import { useAuthStore } from '../stores/auth.store'
 import { useAppearanceStore } from '../stores/appearance.store'
@@ -123,6 +124,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
       <main id="contenido" tabindex="-1" :style="appearanceColors(appearance.current.palette)">
+        <DesktopNotificationSettings v-if="auth.user?.id && !auth.user.mustChangePassword && route.path !== '/notifications'" onboarding />
         <AppearancePattern v-if="appearance.current.pattern !== 'plain'" class="workspace-art"
           :pattern="appearance.current.pattern" :palette="appearance.current.palette" />
         <p v-if="logoutError" class="workspace-alert form-error" role="alert">{{ logoutError }}</p>
