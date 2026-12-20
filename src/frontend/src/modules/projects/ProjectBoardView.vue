@@ -34,7 +34,7 @@ async function reorder(stageId, target) {
   orderError.value = ''
   orderFeedback.value = 'Guardando el orden...'
   try {
-    await stagesService.reorder(props.projectId, payload)
+    await stagesService.reorder(props.projectId, payload, moved.id)
     try {
       stages.value = await projectsService.stages(props.projectId)
       orderFeedback.value = `${moved.name} quedó en la posición ${target + 1}.`

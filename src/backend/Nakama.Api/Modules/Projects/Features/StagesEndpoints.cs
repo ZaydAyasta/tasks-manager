@@ -12,7 +12,7 @@ public sealed record CreateStageRequest(string? Name, string? Description);
 public sealed record UpdateStageRequest(string? Name, string? Description, long? Version);
 public sealed record StageVersionRequest(long? Version);
 public sealed record StageOrderItem(Guid StageId, int Position, long Version);
-public sealed record ReorderStagesRequest(IReadOnlyList<StageOrderItem>? Stages);
+public sealed record ReorderStagesRequest(IReadOnlyList<StageOrderItem>? Stages, Guid? MovedStageId = null);
 public sealed record AddStageMemberRequest(Guid? UserId, string? Role);
 public sealed record StageResponse(Guid Id, Guid ProjectId, string Name, string? Description, int Position, bool IsActive, long Version);
 public sealed record StageMemberResponse(Guid UserId, string FullName, string Email, string Role, DateTimeOffset AssignedAt);
@@ -51,8 +51,64 @@ internal static class StagesEndpoints
     }
     private static async Task<IResult> Toggle(Guid projectId,Guid stageId,StageVersionRequest r,bool active,NakamaDbContext d,IClock c,IActivityRecorder a,CancellationToken t)
     { var p=await EditableProject(projectId,d,t);if(CheckProject(p,projectId) is { } e)return e;var s=await d.Stages.SingleOrDefaultAsync(x=>x.Id==stageId&&x.ProjectId==projectId,t);if(s is null)return P("stage-not-found","No existe la etapa.",404);if(r.Version is not > 0||r.Version!=s.Version)return P("stage-version-conflict","La etapa fue modificada por otro usuario.",409);try{if(active)s.Activate(c);else s.Deactivate(c);a.Record(projectId,null,p!.CreatedByUserId,active?ActivityType.StageActivated:ActivityType.StageDeactivated,new{stageId=s.Id,stageName=s.Name});d.Entry(s).Property(x=>x.Version).OriginalValue=r.Version.Value;await d.SaveChangesAsync(t);return Results.NoContent();}catch(InvalidOperationException x){return P("stage-invalid-state","La etapa ya está en ese estado.",409,x.Message);}catch(DbUpdateConcurrencyException){return P("stage-version-conflict","La etapa fue modificada por otro usuario.",409);} }
-    private static async Task<IResult> Reorder(Guid projectId,ReorderStagesRequest r,NakamaDbContext d,IClock c,IActivityRecorder a,CancellationToken t)
-    { var p=await EditableProject(projectId,d,t);if(CheckProject(p,projectId) is { } e)return e;var items=r.Stages;if(items is null)return P("stage-order-invalid","El orden es obligatorio.",400);var stages=await d.Stages.AsNoTracking().Where(x=>x.ProjectId==projectId).OrderBy(x=>x.Position).ToListAsync(t);if(items.Count!=stages.Count||items.Select(x=>x.StageId).Distinct().Count()!=items.Count||items.Select(x=>x.Position).OrderBy(x=>x).SequenceEqual(Enumerable.Range(1,items.Count))==false)return P("stage-order-invalid","El orden debe contener todas las etapas con posiciones contiguas.",400);if(items.Any(i=>stages.All(s=>s.Id!=i.StageId)))return P("stage-order-invalid","Hay etapas de otro proyecto.",400);if(items.Any(i=>stages.Single(s=>s.Id==i.StageId).Version!=i.Version))return P("stage-version-conflict","Una etapa fue modificada por otro usuario.",409);await using var tx=await d.Database.BeginTransactionAsync(t);try{await d.Stages.Where(x=>x.ProjectId==projectId).ExecuteUpdateAsync(x=>x.SetProperty(s=>s.Position,s=>s.Position+stages.Count),t);foreach(var i in items){var changed=await d.Stages.Where(s=>s.Id==i.StageId&&s.Version==i.Version).ExecuteUpdateAsync(x=>x.SetProperty(s=>s.Position,i.Position).SetProperty(s=>s.Version,s=>s.Version+1).SetProperty(s=>s.UpdatedAt,c.UtcNow),t);if(changed!=1){await tx.RollbackAsync(t);return P("stage-version-conflict","Una etapa fue modificada por otro usuario.",409);}}a.Record(projectId,null,p!.CreatedByUserId,ActivityType.StageReordered);await d.SaveChangesAsync(t);await tx.CommitAsync(t);return Results.NoContent();}catch(DbUpdateConcurrencyException){return P("stage-version-conflict","Una etapa fue modificada por otro usuario.",409);} }
+    private static async Task<IResult> Reorder(Guid projectId, ReorderStagesRequest r, NakamaDbContext d, IClock c, IActivityRecorder a, CancellationToken t)
+    {
+        var project = await EditableProject(projectId, d, t);
+        if (CheckProject(project, projectId) is { } error) return error;
+        if (r.Stages is not { } items) return P("stage-order-invalid", "El orden es obligatorio.", 400);
+
+        var stages = await d.Stages.AsNoTracking().Where(s => s.ProjectId == projectId).OrderBy(s => s.Position).ToListAsync(t);
+        var stageById = stages.ToDictionary(s => s.Id);
+        var ordered = items.OrderBy(i => i.Position).ToList();
+        if (items.Count != stages.Count || items.Select(i => i.StageId).Distinct().Count() != items.Count
+            || !ordered.Select(i => i.Position).SequenceEqual(Enumerable.Range(1, items.Count)))
+            return P("stage-order-invalid", "El orden debe contener todas las etapas con posiciones contiguas.", 400);
+        if (items.Any(i => !stageById.ContainsKey(i.StageId))) return P("stage-order-invalid", "Hay etapas de otro proyecto.", 400);
+        if (items.Any(i => stageById[i.StageId].Version != i.Version)) return P("stage-version-conflict", "Una etapa fue modificada por otro usuario.", 409);
+
+        var previousByPosition = stages.ToDictionary(s => s.Position);
+        var changes = ordered.Where(i => stageById[i.StageId].Position != i.Position).Select(i => new
+        {
+            stageId = i.StageId,
+            stageName = stageById[i.StageId].Name,
+            previousPosition = stageById[i.StageId].Position,
+            newPosition = i.Position,
+            previousOccupantName = previousByPosition.GetValueOrDefault(i.Position)?.Name
+        }).ToArray();
+
+        if (r.MovedStageId is { } movedId && (!changes.Any(change => change.stageId == movedId)
+            || !stages.Where(s => s.Id != movedId).Select(s => s.Id)
+                .SequenceEqual(ordered.Where(i => i.StageId != movedId).Select(i => i.StageId))))
+            return P("stage-order-invalid", "La etapa indicada no corresponde al movimiento realizado.", 400);
+
+        if (changes.Length == 0) return Results.NoContent();
+
+        await using var tx = await d.Database.BeginTransactionAsync(t);
+        try
+        {
+            var shifted = await d.Stages.Where(s => s.ProjectId == projectId)
+                .ExecuteUpdateAsync(x => x.SetProperty(s => s.Position, s => s.Position + stages.Count), t);
+            if (shifted != stages.Count)
+                return P("stage-version-conflict", "Las etapas cambiaron mientras se modificaba el orden.", 409);
+
+            foreach (var item in ordered)
+            {
+                var changed = await d.Stages.Where(s => s.Id == item.StageId && s.Version == item.Version)
+                    .ExecuteUpdateAsync(x => x.SetProperty(s => s.Position, item.Position)
+                        .SetProperty(s => s.Version, s => s.Version + 1).SetProperty(s => s.UpdatedAt, c.UtcNow), t);
+                if (changed != 1) return P("stage-version-conflict", "Una etapa fue modificada por otro usuario.", 409);
+            }
+
+            a.Record(projectId, null, ActivityType.StageReordered, new { movedStageId = r.MovedStageId, changes });
+            await d.SaveChangesAsync(t);
+            await tx.CommitAsync(t);
+            return Results.NoContent();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return P("stage-version-conflict", "Una etapa fue modificada por otro usuario.", 409);
+        }
+    }
     private static async Task<IResult> AddMember(Guid projectId,Guid stageId,AddStageMemberRequest r,NakamaDbContext d,IClock c,IActivityRecorder a,CancellationToken t)
     { var p=await EditableProject(projectId,d,t);if(CheckProject(p,projectId) is { } e)return e;var s=await d.Stages.SingleOrDefaultAsync(x=>x.Id==stageId&&x.ProjectId==projectId,t);if(s is null)return P("stage-not-found","No existe la etapa.",404);if(r.UserId is not { } uid||uid==Guid.Empty)return P("stage-validation","UserId es obligatorio.",400);var u=await d.Users.SingleOrDefaultAsync(x=>x.Id==uid,t);if(u is null)return P("user-not-found","No existe el usuario.",404);if(!u.IsActive)return P("stage-user-inactive","El usuario está inactivo.",409);if(!await d.ProjectMembers.AnyAsync(x=>x.ProjectId==projectId&&x.UserId==uid,t))return P("stage-user-not-project-member","El usuario no pertenece al proyecto.",409);if(!Enum.TryParse(r.Role,false,out StageRole role)||!Enum.IsDefined(role))return P("stage-validation","Role debe ser Responsible o Member.",400);if(await d.StageMembers.AnyAsync(x=>x.StageId==stageId&&x.UserId==uid,t))return P("stage-member-already-exists","El usuario ya pertenece a la etapa.",409);var m=StageMember.Create(stageId,uid,role,c);d.StageMembers.Add(m);a.Record(projectId,null,p!.CreatedByUserId,ActivityType.StageMemberAdded,new{stageId,memberUserId=uid});try{await d.SaveChangesAsync(t);return Results.Created($"/api/projects/{projectId}/stages/{stageId}/members/{uid}",new StageMemberResponse(uid,u.FullName,u.Email,role.ToString(),m.AssignedAt));}catch(DbUpdateException){return P("stage-member-already-exists","El usuario ya pertenece a la etapa.",409);} }
     private static async Task<IResult> ListMembers(Guid projectId,Guid stageId,NakamaDbContext d,ICurrentUser currentUser,CancellationToken t)
