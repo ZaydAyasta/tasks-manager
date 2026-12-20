@@ -202,8 +202,10 @@ public sealed class RuntimeConfigurationTests
         Assert.Equal(new[] { "https://nakama.internal" }, settings.AllowedCorsOrigins);
         Assert.Equal("Local", settings.Attachments.Provider);
         Assert.Equal(Path.GetTempPath(), settings.Attachments.StoragePath);
-        Assert.Equal(10, settings.LoginRateLimitPermitLimit);
-        Assert.Equal(TimeSpan.FromSeconds(60), settings.LoginRateLimitWindow);
+        Assert.Equal(10, settings.LoginRateLimit.PermitLimit);
+        Assert.Equal(30, settings.LoginRateLimit.AccountPermitLimit);
+        Assert.Equal(300, settings.LoginRateLimit.IpPermitLimit);
+        Assert.Equal(TimeSpan.FromSeconds(60), settings.LoginRateLimit.Window);
     }
 
     [Fact]

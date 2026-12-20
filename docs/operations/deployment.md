@@ -27,7 +27,10 @@ Production no toma secretos desde el repositorio ni usa defaults de localhost. C
 | `Authentication__Jwt__Audience` | Sí | Audiencia esperada de los JWT. |
 | `Authentication__Jwt__AccessTokenMinutes` | Sí | Duración positiva del access token. |
 | `Authentication__LoginRateLimit__PermitLimit` | No | Intentos de login por cuenta/origen dentro de la ventana; default 10. |
+| `Authentication__LoginRateLimit__AccountPermitLimit` | No | Intentos por cuenta desde todos los orígenes; default 30. |
+| `Authentication__LoginRateLimit__IpPermitLimit` | No | Intentos agregados por IP entre todas las cuentas; default 300. |
 | `Authentication__LoginRateLimit__WindowSeconds` | No | Duración de la ventana de login; default 60 segundos. |
+| `ReverseProxy__Mode` | Según el host | `None` (default), `Trusted` para proxies con IP/red conocida, o `Railway` para su entrada HTTP pública. |
 | `Cors__AllowedOrigins__0` | Sí | Origen HTTPS exacto del frontend; agregue índices adicionales para más orígenes. |
 | `AllowedHosts` | Sí | Lista separada por `;` de los hostnames públicos de la API; no use `*`. |
 | `Attachments__StoragePath` | Sí | Ruta absoluta y persistente de adjuntos, por ejemplo una unidad administrada fuera del directorio de despliegue. |
@@ -65,7 +68,15 @@ En Production, el login entrega el JWT como cookie `HttpOnly`, `Secure` y con `S
 
 El frontend y la API deben estar ambos en HTTPS. La política CORS permite credenciales sólo para los orígenes explícitos configurados; nunca configure `*`. La API aplica `Cache-Control: no-store`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, CSP restrictiva y HSTS a sus respuestas `/api` en Production. El hosting del frontend debe servir por separado una Content Security Policy adecuada a su dominio y a `VITE_API_BASE_URL`, además de `X-Content-Type-Options: nosniff`, `frame-ancestors 'none'` y una política de referrer restrictiva.
 
-El límite de login de la API se particiona por origen y cuenta, y es seguro ante la creación concurrente de una misma partición, pero protege una sola instancia. Si se despliegan varias instancias, el proxy/WAF debe aplicar además una cuota coherente en `/api/auth/login`; no dependa del límite en memoria como única barrera perimetral.
+Los límites se aplican sobre ventanas fijas que comienzan con el primer intento de cada combinación. Se comprueba primero la IP (incluidos intentos rechazados por cuotas más específicas), luego IP y cuenta, y finalmente la cuenta entre todos sus orígenes. Los intentos admitidos al endpoint consumen cuota aunque las credenciales sean correctas. Un exceso devuelve `429`. En una oficina con NAT, los usuarios comparten la cuota de IP, con cuotas independientes por cuenta; dimensione `IpPermitLimit` según el máximo de accesos simultáneos previsto sin eliminar los límites por cuenta. El cambio de contraseña utiliza cuotas separadas del login.
+
+PostgreSQL comparte los contadores entre todas las réplicas de una instalación mediante actualizaciones atómicas. La migración `AddDistributedLoginRateLimit` crea `login_attempt_windows`, con claves hash y un índice por expiración. Las ventanas caducadas se reinician en el siguiente intento y un worker borra las filas expiradas en lotes cada minuto, incluso sin actividad de login. Mantenga los límites iguales en todas las réplicas. La disponibilidad del limitador depende de PostgreSQL. Para tráfico público, mantenga también defensa perimetral mediante un proxy/WAF contra ataques volumétricos y distribuidos.
+
+### IP del cliente detrás de proxies
+
+En instalaciones directas use `ReverseProxy__Mode=None`. Para proxies tradicionales configure `ReverseProxy__Mode=Trusted` y `ReverseProxy__KnownProxies__0` con la IP del proxy inmediato o `ReverseProxy__KnownNetworks__0` con su CIDR controlado. Agregue más índices cuando corresponda. Se procesa un salto de `X-Forwarded-For` desde las direcciones configuradas; el proxy inmediato debe garantizar que el último valor sea la IP del cliente. No use redes universales ni `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`.
+
+En Railway configure el modo específico descrito en [despliegue con contenedores](container-deployment.md#railway-migración-antes-de-activar-la-api). Valide con cuentas sintéticas que el límite funciona desde dos redes y que una cabecera enviada por el navegador no permite cambiar la IP reconocida.
 
 ## Publicación de frontend
 

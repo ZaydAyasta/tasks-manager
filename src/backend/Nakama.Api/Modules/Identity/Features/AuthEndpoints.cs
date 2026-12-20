@@ -39,7 +39,7 @@ internal static class AuthEndpoints
         CancellationToken ct)
     {
         var email = User.NormalizeLogin(request.Email);
-        if (!rateLimiter.TryAcquire(httpContext.Connection.RemoteIpAddress, email))
+        if (!await rateLimiter.TryAcquireAsync(httpContext.Connection.RemoteIpAddress, email, ct))
         {
             return Results.Problem(type: "https://nakama/errors/login-rate-limit", title: "Demasiados intentos de inicio de sesión. Inténtalo de nuevo más tarde.", statusCode: StatusCodes.Status429TooManyRequests);
         }
@@ -84,7 +84,7 @@ internal static class AuthEndpoints
         NakamaDbContext db, IPasswordHasher<User> hasher, IJwtTokenService tokens, BuildingBlocks.Time.IClock clock,
         ILoginRateLimiter rateLimiter, HttpContext context, IWebHostEnvironment environment, CancellationToken ct)
     {
-        if (!rateLimiter.TryAcquire(context.Connection.RemoteIpAddress, $"password:{currentUser.UserId}"))
+        if (!await rateLimiter.TryAcquireAsync(context.Connection.RemoteIpAddress, currentUser.UserId.ToString(), ct, passwordChange: true))
             return Results.Problem(title: "Demasiados intentos. Inténtalo más tarde.", statusCode: 429);
         var user = await db.Users.SingleAsync(x => x.Id == currentUser.UserId, ct);
         if (string.IsNullOrWhiteSpace(request.CurrentPassword) || hasher.VerifyHashedPassword(user, user.PasswordHash, request.CurrentPassword) == PasswordVerificationResult.Failed)

@@ -10,8 +10,7 @@ public sealed record RuntimeSettings(
     JwtOptions Jwt,
     IReadOnlyList<string> AllowedCorsOrigins,
     AttachmentOptions Attachments,
-    int LoginRateLimitPermitLimit,
-    TimeSpan LoginRateLimitWindow);
+    LoginRateLimitSettings LoginRateLimit);
 
 public static class RuntimeConfiguration
 {
@@ -95,13 +94,18 @@ public static class RuntimeConfiguration
         }
 
         var loginRateLimitPermitLimit = configuration.GetValue<int?>("Authentication:LoginRateLimit:PermitLimit") ?? 10;
+        var loginRateLimitAccountPermitLimit = configuration.GetValue<int?>("Authentication:LoginRateLimit:AccountPermitLimit") ?? 30;
+        var loginRateLimitIpPermitLimit = configuration.GetValue<int?>("Authentication:LoginRateLimit:IpPermitLimit") ?? 300;
         var loginRateLimitWindowSeconds = configuration.GetValue<int?>("Authentication:LoginRateLimit:WindowSeconds") ?? 60;
-        if (loginRateLimitPermitLimit is < 1 or > 100 || loginRateLimitWindowSeconds is < 1 or > 3600)
+        if (loginRateLimitPermitLimit is < 1 or > 100 || loginRateLimitAccountPermitLimit is < 1 or > 10_000
+            || loginRateLimitIpPermitLimit is < 1 or > 100_000 || loginRateLimitWindowSeconds is < 1 or > 3600)
         {
-            throw new InvalidOperationException("Authentication:LoginRateLimit must define PermitLimit between 1 and 100 and WindowSeconds between 1 and 3600.");
+            throw new InvalidOperationException("Authentication:LoginRateLimit requires PermitLimit (1-100), AccountPermitLimit (1-10000), IpPermitLimit (1-100000), and WindowSeconds (1-3600).");
         }
 
-        return new RuntimeSettings(connectionString!, jwt, allowedOrigins, attachments, loginRateLimitPermitLimit, TimeSpan.FromSeconds(loginRateLimitWindowSeconds));
+        return new RuntimeSettings(connectionString!, jwt, allowedOrigins, attachments,
+            new LoginRateLimitSettings(loginRateLimitPermitLimit, loginRateLimitAccountPermitLimit,
+                loginRateLimitIpPermitLimit, TimeSpan.FromSeconds(loginRateLimitWindowSeconds)));
     }
 
     private static bool IsHttpOrigin(string origin) => Uri.TryCreate(origin, UriKind.Absolute, out var uri)

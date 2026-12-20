@@ -44,6 +44,8 @@ public class PostgresApiFactory : WebApplicationFactory<Program>
         builder.UseSetting("Authentication:Jwt:SigningKey", JwtSigningKey);
         builder.UseSetting("Authentication:Jwt:AccessTokenMinutes", "60");
         builder.UseSetting("Authentication:LoginRateLimit:PermitLimit", TestLoginRateLimitPermitLimit.ToString());
+        builder.UseSetting("Authentication:LoginRateLimit:AccountPermitLimit", "200");
+        builder.UseSetting("Authentication:LoginRateLimit:IpPermitLimit", "10000");
         builder.UseSetting("ConnectionStrings:NakamaDatabase", testConnectionString ?? string.Empty);
         builder.UseSetting("Cors:AllowedOrigins:0", EnvironmentName == "Production" ? "https://nakama.test" : "http://localhost:5173");
         builder.UseSetting("AllowedHosts", "localhost");
@@ -56,6 +58,11 @@ public class PostgresApiFactory : WebApplicationFactory<Program>
             ["Authentication:Jwt:SigningKey"] = JwtSigningKey,
             ["Authentication:Jwt:AccessTokenMinutes"] = "60",
             ["Authentication:LoginRateLimit:PermitLimit"] = TestLoginRateLimitPermitLimit.ToString(),
+            ["Authentication:LoginRateLimit:AccountPermitLimit"] = "200",
+            ["Authentication:LoginRateLimit:IpPermitLimit"] = "10000",
+            ["WebPush:Subject"] = string.Empty,
+            ["WebPush:PublicKey"] = string.Empty,
+            ["WebPush:PrivateKey"] = string.Empty,
             ["Cors:AllowedOrigins:0"] = EnvironmentName == "Production" ? "https://nakama.test" : "http://localhost:5173",
             ["AllowedHosts"] = "localhost",
             ["DevelopmentBootstrap:Admin:Email"] = string.Empty,

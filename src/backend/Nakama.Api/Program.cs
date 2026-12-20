@@ -28,6 +28,7 @@ if (int.TryParse(hostingPort, out var port) && port is > 0 and <= 65535)
     builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
 }
 var runtimeSettings = RuntimeConfiguration.Validate(builder.Configuration, builder.Environment.EnvironmentName);
+var reverseProxyOptions = ReverseProxyConfiguration.CreateOptions(builder.Configuration);
 var allowedHosts = builder.Configuration["AllowedHosts"]!
     .Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 builder.Services.AddHostFiltering(options =>
@@ -107,7 +108,9 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUser>();
 builder.Services.AddScoped<IAuthorizationHandler, ActiveUserAuthorizationHandler>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
-builder.Services.AddSingleton<ILoginRateLimiter>(new LoginRateLimiter(runtimeSettings.LoginRateLimitPermitLimit, runtimeSettings.LoginRateLimitWindow));
+builder.Services.AddSingleton(runtimeSettings.LoginRateLimit);
+builder.Services.AddScoped<ILoginRateLimiter, LoginRateLimiter>();
+builder.Services.AddHostedService<LoginAttemptCleanupWorker>();
 
 builder.Services.AddIdentityModule();
 builder.Services.AddProjectsModule();
@@ -118,6 +121,9 @@ builder.Services.AddDashboardModule();
 builder.Services.AddReportingModule();
 
 var app = builder.Build();
+
+if (reverseProxyOptions is not null)
+    app.UseForwardedHeaders(reverseProxyOptions);
 
 await Nakama.Api.Modules.Identity.Development.DevelopmentAdminSeeder.SeedAsync(app);
 await Nakama.Api.Modules.Identity.Development.PilotDataSeeder.SeedAsync(app);

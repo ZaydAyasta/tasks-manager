@@ -20,6 +20,11 @@ services:
       Authentication__Jwt__Issuer: ${Authentication__Jwt__Issuer:?set Authentication__Jwt__Issuer in .env}
       Authentication__Jwt__Audience: ${Authentication__Jwt__Audience:?set Authentication__Jwt__Audience in .env}
       Authentication__Jwt__AccessTokenMinutes: ${Authentication__Jwt__AccessTokenMinutes:?set Authentication__Jwt__AccessTokenMinutes in .env}
+      Authentication__LoginRateLimit__PermitLimit: ${Authentication__LoginRateLimit__PermitLimit:-10}
+      Authentication__LoginRateLimit__AccountPermitLimit: ${Authentication__LoginRateLimit__AccountPermitLimit:-30}
+      Authentication__LoginRateLimit__IpPermitLimit: ${Authentication__LoginRateLimit__IpPermitLimit:-300}
+      Authentication__LoginRateLimit__WindowSeconds: ${Authentication__LoginRateLimit__WindowSeconds:-60}
+      ReverseProxy__Mode: ${ReverseProxy__Mode:-None}
       Cors__AllowedOrigins__0: ${Cors__AllowedOrigins__0:?set Cors__AllowedOrigins__0 in .env}
       AllowedHosts: ${AllowedHosts:?set AllowedHosts in .env}
       Attachments__Provider: Local

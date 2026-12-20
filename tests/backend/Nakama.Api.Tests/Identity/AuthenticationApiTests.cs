@@ -1,6 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Nakama.Api.Modules.Activity.Features;
+using Nakama.Api.Modules.Identity.Authentication;
 using Nakama.Api.Modules.Identity.Features;
 using Nakama.Api.Modules.Identity.Domain;
 using Nakama.Api.Modules.Projects.Features;
@@ -145,6 +150,42 @@ public sealed class AuthenticationApiTests(PostgresApiFactory factory)
         var limited = await anonymous.PostAsJsonAsync("/api/auth/login", new { email = "rate-limit@nakama.test", password = "wrong" });
 
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Login_through_two_railway_configured_hosts_shares_quota_and_separates_client_ips()
+    {
+        await factory.ResetDatabaseAsync();
+        void ConfigureHost(IWebHostBuilder builder)
+        {
+            var settings = new Dictionary<string, string?>
+            {
+                ["ReverseProxy:Mode"] = "Railway",
+                ["Authentication:LoginRateLimit:PermitLimit"] = "2",
+                ["Authentication:LoginRateLimit:AccountPermitLimit"] = "4",
+                ["Authentication:LoginRateLimit:IpPermitLimit"] = "10"
+            };
+            foreach (var setting in settings) builder.UseSetting(setting.Key, setting.Value);
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(settings));
+        }
+
+        using var firstHost = factory.WithWebHostBuilder(ConfigureHost);
+        using var secondHost = factory.WithWebHostBuilder(ConfigureHost);
+        using var first = firstHost.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        using var second = secondHost.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        Assert.Equal(2, firstHost.Services.GetRequiredService<LoginRateLimitSettings>().PermitLimit);
+        Assert.Equal(2, secondHost.Services.GetRequiredService<LoginRateLimitSettings>().PermitLimit);
+        first.DefaultRequestHeaders.Add("X-Real-IP", "192.0.2.1");
+        second.DefaultRequestHeaders.Add("X-Real-IP", "192.0.2.1");
+        var credentials = new { email = "admin@nakama.test", password = "AdminPassword1" };
+
+        Assert.Equal(HttpStatusCode.OK, (await first.PostAsJsonAsync("/api/auth/login", credentials)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await second.PostAsJsonAsync("/api/auth/login", credentials)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await first.PostAsJsonAsync("/api/auth/login", credentials)).StatusCode);
+
+        second.DefaultRequestHeaders.Remove("X-Real-IP");
+        second.DefaultRequestHeaders.Add("X-Real-IP", "192.0.2.2");
+        Assert.Equal(HttpStatusCode.OK, (await second.PostAsJsonAsync("/api/auth/login", credentials)).StatusCode);
     }
 
     [PostgresFact]

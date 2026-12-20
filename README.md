@@ -91,6 +91,8 @@ Para el piloto interno consulte [despliegue](docs/operations/deployment.md), el 
 
 En una instalación Production nueva, aplique primero las migraciones y luego cree el único primer Admin de forma explícita con `dotnet run --project src/backend/Nakama.Provisioning -- create-first-admin --name "Administrador" --email "admin@nakama.local"`. El comando imprime una contraseña temporal una sola vez; guárdela en un gestor de contraseñas. No configure `DevelopmentBootstrap` para Production.
 
+El rate limiting de autenticación comparte contadores en PostgreSQL (10 intentos por IP/cuenta, 30 por cuenta y 300 por IP en ventanas de 60 segundos por defecto). Para Railway, aplique la migración `AddDistributedLoginRateLimit` y configure el modo de proxy según la [guía de contenedores](docs/operations/container-deployment.md#railway-migración-antes-de-activar-la-api). Los límites son configurables para redes corporativas compartidas.
+
 ## Frontend Vue
 
 El cliente web está en `src/frontend/` y usa Vue 3, Vite, Vue Router y Pinia.

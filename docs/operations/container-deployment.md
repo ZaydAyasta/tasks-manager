@@ -27,6 +27,11 @@ Configure en el host de la API:
 | `Authentication__Jwt__Issuer` | `https://api.nakama.example.com` |
 | `Authentication__Jwt__Audience` | `https://api.nakama.example.com` |
 | `Authentication__Jwt__AccessTokenMinutes` | `60` |
+| `Authentication__LoginRateLimit__PermitLimit` | `10` por IP y cuenta |
+| `Authentication__LoginRateLimit__AccountPermitLimit` | `30` por cuenta |
+| `Authentication__LoginRateLimit__IpPermitLimit` | `300` por IP compartida |
+| `Authentication__LoginRateLimit__WindowSeconds` | `60` |
+| `ReverseProxy__Mode` | `None`, `Trusted` o `Railway` según la entrada HTTP |
 | `Cors__AllowedOrigins__0` | `https://nakama.example.com` |
 | `AllowedHosts` | `api.nakama.example.com` |
 | `Attachments__Provider` | `Local` o `S3` |
@@ -99,6 +104,10 @@ La imagen de `Nakama.Api` incluye un bundle EF (`/app/efbundle`) exclusivamente 
 El comando se ejecuta dentro de la red privada y debe recibir la cadena mediante una variable de referencia al servicio PostgreSQL; no habilite acceso TCP público a PostgreSQL. Railway cancela el deployment si el bundle falla, de modo que una migración no aplicada nunca deja la nueva API activa. Configure un timeout explícito razonable para el tamaño de la base y consulte el estado de `__EFMigrationsHistory` después del deployment.
 
 Para el health check de Railway configure `/health/ready`. Como Railway usa el host `healthcheck.railway.app`, incluya ese host además del hostname público de la API en `AllowedHosts`; de lo contrario ASP.NET Core puede responder `400` y Railway marcará el deployment como fallido. El volumen de adjuntos debe montarse en `/data/attachments`; no use el filesystem efímero del contenedor.
+
+Configure `ReverseProxy__Mode=Railway` en el servicio de API para reconocer la IP del cliente desde `X-Real-IP`, proporcionado por la entrada HTTP pública de Railway. Railway no publica una lista estable y exclusiva de IP de sus proxies. Este modo confía expresamente en la frontera del entorno Railway: habilite solamente el dominio HTTP/HTTPS público, mantenga el TCP Proxy deshabilitado para la API y para PostgreSQL, y coloque únicamente servicios de confianza en ese mismo entorno privado. Otros servicios privados pueden enviar cabeceras arbitrarias al listener; aísle cualquier servicio no confiable en otro entorno o proyecto. Consulte las [especificaciones de Railway](https://docs.railway.com/networking/public-networking/specs-and-limits) y su [aclaración sobre la frontera de confianza](https://station.railway.com/questions/supported-ingress-trust-boundary-on-rail-6d634531).
+
+El bundle debe aplicar `AddDistributedLoginRateLimit` antes de iniciar la nueva API. Todas las réplicas deben usar la misma base PostgreSQL privada y los mismos valores `Authentication__LoginRateLimit__*`. Valide las cuotas de login desde redes diferentes, su aislamiento por cuenta y el comportamiento de las cabeceras recibidas en la instalación publicada.
 
 ## Validación operativa
 

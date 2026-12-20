@@ -68,6 +68,28 @@ namespace Nakama.Api.Migrations
                     b.ToTable("activity_logs", (string)null);
                 });
 
+            modelBuilder.Entity("Nakama.Api.Modules.Identity.Authentication.LoginAttemptWindow", b =>
+                {
+                    b.Property<string>("PartitionKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("partition_key");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.HasKey("PartitionKey");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.ToTable("login_attempt_windows", (string)null);
+                });
+
             modelBuilder.Entity("Nakama.Api.Modules.Identity.Domain.RevokedSession", b =>
                 {
                     b.Property<string>("Fingerprint")
