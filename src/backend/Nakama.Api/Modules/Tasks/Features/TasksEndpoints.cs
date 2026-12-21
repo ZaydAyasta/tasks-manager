@@ -50,7 +50,8 @@ internal static class TasksEndpoints
     private static async Task<IResult> Create(Guid projectId, CreateTaskRequest request, NakamaDbContext db, IClock clock,
         IActivityRecorder activities, INotificationWriter notifications, ICurrentUser currentUser, CancellationToken ct)
     {
-        var project = await db.Projects.SingleOrDefaultAsync(x => x.Id == projectId, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, projectId, ct);
         if (project is null) return Problem("project-not-found", "No existe el proyecto.", 404);
         if (IsClosed(project)) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
         if (request.StageId is not { } stageId) return Problem("task-validation", "StageId es obligatorio.", 400);
@@ -79,6 +80,7 @@ internal static class TasksEndpoints
             await notifications.WriteAsync(assigneeIds, creatorId, NotificationType.TaskAssigned,
                 task.ProjectId, task.Id, new { taskTitle = task.Title }, ct);
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
             return Results.Created($"/api/tasks/{task.Id}", await Response(task, db, ct));
         }
         catch (ArgumentException exception) { return Problem("task-validation", "Los datos no son válidos.", 400, exception.Message); }
@@ -117,10 +119,12 @@ internal static class TasksEndpoints
     {
         var task = await db.Tasks.SingleOrDefaultAsync(x => x.Id == id, ct);
         if (task is null) return Problem("task-not-found", "No existe la tarea.", 404);
-        if (IsClosed(await db.Projects.SingleAsync(x => x.Id == task.ProjectId, ct))) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, ct);
+        if (project is null || IsClosed(project)) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
         if (request.Version is not > 0 || request.Version != task.Version) return Problem("task-version-conflict", "La tarea fue modificada.", 409);
         if (!Enum.TryParse(request.Priority, false, out TaskPriority priority) || !Enum.IsDefined(priority)) return Problem("task-validation", "Priority inválida.", 400);
-        try { task.UpdateDetails(request.Title ?? "", request.Description, priority, request.DueDate, clock); activities.Record(task.ProjectId, task.Id, ActivityType.TaskUpdated); db.Entry(task).Property(x => x.Version).OriginalValue = request.Version.Value; await db.SaveChangesAsync(ct); return Results.NoContent(); }
+        try { task.UpdateDetails(request.Title ?? "", request.Description, priority, request.DueDate, clock); activities.Record(task.ProjectId, task.Id, ActivityType.TaskUpdated); db.Entry(task).Property(x => x.Version).OriginalValue = request.Version.Value; await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return Results.NoContent(); }
         catch (ArgumentException exception) { return Problem("task-validation", "Datos inválidos.", 400, exception.Message); }
         catch (DbUpdateConcurrencyException) { return Problem("task-version-conflict", "La tarea fue modificada.", 409); }
     }
@@ -129,14 +133,16 @@ internal static class TasksEndpoints
     {
         var task = await db.Tasks.SingleOrDefaultAsync(x => x.Id == id, ct);
         if (task is null) return Problem("task-not-found", "No existe la tarea.", 404);
-        if (IsClosed(await db.Projects.SingleAsync(x => x.Id == task.ProjectId, ct))) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, ct);
+        if (project is null || IsClosed(project)) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
         if (request.Version is not > 0 || request.Version != task.Version) return Problem("task-version-conflict", "La tarea fue modificada.", 409);
         var stage = await db.Stages.SingleOrDefaultAsync(x => x.Id == request.StageId, ct);
         if (stage is null) return Problem("stage-not-found", "No existe la etapa.", 404);
         if (stage.ProjectId != task.ProjectId) return Problem("task-stage-project-mismatch", "La etapa no pertenece al proyecto.", 409);
         if (!stage.IsActive) return Problem("task-stage-inactive", "La etapa está inactiva.", 409);
         task.MoveToStage(stage.Id, clock); activities.Record(task.ProjectId, task.Id, ActivityType.TaskMoved, new { stageId = stage.Id }); db.Entry(task).Property(x => x.Version).OriginalValue = request.Version.Value;
-        try { await db.SaveChangesAsync(ct); return Results.NoContent(); }
+        try { await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return Results.NoContent(); }
         catch (DbUpdateConcurrencyException) { return Problem("task-version-conflict", "La tarea fue modificada.", 409); }
     }
 
@@ -144,7 +150,9 @@ internal static class TasksEndpoints
     {
         var task = await db.Tasks.SingleOrDefaultAsync(x => x.Id == id, ct);
         if (task is null) return Problem("task-not-found", "No existe la tarea.", 404);
-        if (IsClosed(await db.Projects.SingleAsync(x => x.Id == task.ProjectId, ct))) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, ct);
+        if (project is null || IsClosed(project)) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
         if (request.Version is not > 0 || request.Version != task.Version) return Problem("task-version-conflict", "La tarea fue modificada.", 409);
         if (request.UserId is not { } userId) return Problem("task-validation", "UserId es obligatorio.", 400);
         var user = await db.Users.SingleOrDefaultAsync(x => x.Id == userId, ct);
@@ -153,7 +161,7 @@ internal static class TasksEndpoints
         if (!await db.ProjectMembers.AnyAsync(x => x.ProjectId == task.ProjectId && x.UserId == userId, ct)) return Problem("task-assignee-not-project-member", "El usuario no pertenece al proyecto.", 409);
         if (await db.TaskAssignees.AnyAsync(x => x.TaskId == id && x.UserId == userId, ct)) return Problem("task-assignee-already-exists", "El usuario ya está asignado.", 409);
         db.TaskAssignees.Add(TaskAssignee.Create(id, userId, clock)); task.ChangeAssignments(clock); activities.Record(task.ProjectId, task.Id, ActivityType.TaskAssigneeAdded, new { assigneeUserId = userId }); await notifications.WriteAsync([userId], currentUser.UserId, NotificationType.TaskAssigned, task.ProjectId, task.Id, new { taskTitle = task.Title }, ct); db.Entry(task).Property(x => x.Version).OriginalValue = request.Version.Value;
-        try { await db.SaveChangesAsync(ct); return Results.Created($"/api/tasks/{id}/assignees/{userId}", new AssigneeResponse(userId, user.FullName, user.Email)); }
+        try { await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return Results.Created($"/api/tasks/{id}/assignees/{userId}", new AssigneeResponse(userId, user.FullName, user.Email)); }
         catch (DbUpdateConcurrencyException) { return Problem("task-version-conflict", "La tarea fue modificada.", 409); }
     }
 
@@ -161,12 +169,14 @@ internal static class TasksEndpoints
     {
         var task = await db.Tasks.SingleOrDefaultAsync(x => x.Id == id, ct);
         if (task is null) return Problem("task-not-found", "No existe la tarea.", 404);
-        if (IsClosed(await db.Projects.SingleAsync(x => x.Id == task.ProjectId, ct))) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, ct);
+        if (project is null || IsClosed(project)) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
         if (request.Version is not > 0 || request.Version != task.Version) return Problem("task-version-conflict", "La tarea fue modificada.", 409);
         var assignee = await db.TaskAssignees.SingleOrDefaultAsync(x => x.TaskId == id && x.UserId == userId, ct);
         if (assignee is null) return Problem("task-assignee-not-found", "El usuario no está asignado.", 404);
         db.TaskAssignees.Remove(assignee); task.ChangeAssignments(clock); activities.Record(task.ProjectId, task.Id, ActivityType.TaskAssigneeRemoved, new { assigneeUserId = userId }); await notifications.WriteAsync([userId], currentUser.UserId, NotificationType.TaskUnassigned, task.ProjectId, task.Id, new { taskTitle = task.Title }, ct); db.Entry(task).Property(x => x.Version).OriginalValue = request.Version.Value;
-        try { await db.SaveChangesAsync(ct); return Results.NoContent(); }
+        try { await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return Results.NoContent(); }
         catch (DbUpdateConcurrencyException) { return Problem("task-version-conflict", "La tarea fue modificada.", 409); }
     }
 
@@ -174,9 +184,11 @@ internal static class TasksEndpoints
     {
         var task = await db.Tasks.SingleOrDefaultAsync(x => x.Id == id, ct);
         if (task is null) return Problem("task-not-found", "No existe la tarea.", 404);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, ct);
         if (!await ProjectAccess.CanAccessAsync(db, task.ProjectId, currentUser, ct)) return Problem("task-forbidden", "No tienes acceso a esta tarea.", 403);
         if (!await TaskAccess.CanWorkAsync(db, task, currentUser, ct)) return Problem("task-assignment-required", "Debes estar asignado a esta tarea para cambiar su estado.", 403);
-        if (IsClosed(await db.Projects.SingleAsync(x => x.Id == task.ProjectId, ct))) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
+        if (project is null || IsClosed(project)) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
         if (request.Version is not > 0 || request.Version != task.Version) return Problem("task-version-conflict", "La tarea fue modificada.", 409);
         var hasUnsatisfiedDependencies = await HasUnsatisfiedDependenciesAsync(id, db, ct);
         if ((operation is 1 or 2 or 4) && hasUnsatisfiedDependencies) return Problem("task-dependencies-not-satisfied", "Las dependencias no están satisfechas.", 409);
@@ -193,7 +205,7 @@ internal static class TasksEndpoints
                 var type = operation == 2 ? NotificationType.TaskSubmittedForReview : operation == 3 ? NotificationType.TaskChangesRequested : NotificationType.TaskCompleted;
                 await notifications.WriteAsync(recipients, currentUser.UserId, type, task.ProjectId, task.Id, new { taskTitle = task.Title }, ct);
             }
-            db.Entry(task).Property(x => x.Version).OriginalValue = request.Version.Value; await db.SaveChangesAsync(ct); return Results.NoContent();
+            db.Entry(task).Property(x => x.Version).OriginalValue = request.Version.Value; await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return Results.NoContent();
         }
         catch (InvalidOperationException exception) { return Problem("task-invalid-status-transition", "La transición no es válida.", 409, exception.Message); }
         catch (DbUpdateConcurrencyException) { return Problem("task-version-conflict", "La tarea fue modificada.", 409); }

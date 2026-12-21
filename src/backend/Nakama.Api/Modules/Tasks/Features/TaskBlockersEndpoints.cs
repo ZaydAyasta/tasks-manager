@@ -85,6 +85,9 @@ internal static class TaskBlockersEndpoints
         var task = await db.Tasks.SingleOrDefaultAsync(task => task.Id == taskId, cancellationToken);
         if (task is null) return Problem("task-not-found", "No existe la tarea.", 404);
         if (!await ProjectAccess.CanAccessAsync(db, task.ProjectId, currentUser, cancellationToken)) return Problem("task-forbidden", "No tienes acceso a esta tarea.", 403);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, cancellationToken);
+        if (project is null || IsClosed(project)) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
         var blocker = await db.TaskBlockers.SingleOrDefaultAsync(blocker => blocker.Id == blockerId && blocker.TaskId == taskId, cancellationToken);
         if (blocker is null) return Problem("task-blocker-not-found", "No existe el bloqueo.", 404);
         if (request.Version is not > 0 || request.Version != task.Version) return Problem("task-version-conflict", "La tarea fue modificada.", 409);
@@ -95,7 +98,6 @@ internal static class TaskBlockersEndpoints
         if (resolver is null) return Problem("user-not-found", "No existe el usuario.", 404);
         if (!resolver.IsActive) return Problem("task-blocker-user-inactive", "El usuario está inactivo.", 409);
         if (!await TaskAccess.CanWorkAsync(db, task, currentUser, cancellationToken)) return Problem("task-forbidden", "Debes estar asignado a esta tarea para gestionar sus bloqueos.", 403);
-        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         try
         {
             blocker.Resolve(resolverId, clock);

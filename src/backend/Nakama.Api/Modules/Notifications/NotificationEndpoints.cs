@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Nakama.Api.BuildingBlocks.Persistence;
 using Nakama.Api.BuildingBlocks.Time;
 using Nakama.Api.Modules.Identity.Authentication;
+using Nakama.Api.Modules.Identity.Domain;
 using Nakama.Api.Modules.Notifications.Domain;
 
 namespace Nakama.Api.Modules.Notifications;
@@ -28,15 +29,21 @@ internal static class NotificationEndpoints
         group.MapPut("/notification-preferences/{type}", UpdatePreference);
     }
 
+    private static IQueryable<Notification> VisibleTo(NakamaDbContext db, Guid userId) =>
+        db.Notifications.Where(notification => notification.RecipientUserId == userId &&
+            (notification.ProjectId == null ||
+             db.Users.Any(user => user.Id == userId && user.IsActive && user.Role == UserRole.Admin) ||
+             db.ProjectMembers.Any(member => member.ProjectId == notification.ProjectId && member.UserId == userId)));
+
     private static async Task<IResult> List(bool? unreadOnly, string? cursor, int? limit, NakamaDbContext db, ICurrentUser me, CancellationToken ct)
     {
         var position = Decode(cursor);
         if (cursor is not null && position is null)
             return Results.Problem(title: "El cursor no es válido.", statusCode: 400);
-        var query = from notification in db.Notifications.AsNoTracking()
+        var query = from notification in VisibleTo(db, me.UserId).AsNoTracking()
                     join user in db.Users.AsNoTracking() on notification.ActorUserId equals user.Id into actors
                     from actor in actors.DefaultIfEmpty()
-                    where notification.RecipientUserId == me.UserId && (unreadOnly != true || notification.ReadAt == null)
+                    where (unreadOnly != true || notification.ReadAt == null)
                     select new { notification, actor };
         if (position is { } after)
             query = query.Where(x => x.notification.CreatedAt < after.CreatedAt ||
@@ -58,11 +65,11 @@ internal static class NotificationEndpoints
     }
 
     private static async Task<IResult> Count(NakamaDbContext db, ICurrentUser me, CancellationToken ct) =>
-        Results.Ok(new NotificationCountResponse(await db.Notifications.CountAsync(x => x.RecipientUserId == me.UserId && x.ReadAt == null, ct)));
+        Results.Ok(new NotificationCountResponse(await VisibleTo(db, me.UserId).CountAsync(x => x.ReadAt == null, ct)));
 
     private static async Task<IResult> Read(Guid id, NakamaDbContext db, IClock clock, ICurrentUser me, CancellationToken ct)
     {
-        var notification = await db.Notifications.SingleOrDefaultAsync(x => x.Id == id && x.RecipientUserId == me.UserId, ct);
+        var notification = await VisibleTo(db, me.UserId).SingleOrDefaultAsync(x => x.Id == id, ct);
         if (notification is null) return Results.NotFound();
         notification.MarkRead(clock);
         await db.SaveChangesAsync(ct);
@@ -72,7 +79,7 @@ internal static class NotificationEndpoints
     private static async Task<IResult> ReadAll(NakamaDbContext db, IClock clock, ICurrentUser me, CancellationToken ct)
     {
         var now = clock.UtcNow;
-        await db.Notifications.Where(x => x.RecipientUserId == me.UserId && x.ReadAt == null)
+        await VisibleTo(db, me.UserId).Where(x => x.ReadAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.ReadAt, now), ct);
         return Results.NoContent();
     }

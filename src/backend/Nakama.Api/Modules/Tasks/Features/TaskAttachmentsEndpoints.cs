@@ -43,6 +43,8 @@ internal static class TaskAttachmentsEndpoints
     private static async Task<IResult> Upload(Guid taskId, IFormFile? file, NakamaDbContext db, IClock clock, IActivityRecorder activity, ICurrentUser current, IAttachmentStorage storage, IOptions<AttachmentOptions> options, CancellationToken ct)
     {
         var task = await AccessibleTask(taskId, db, current, ct); if (task is null) return Problem("attachment-forbidden", "No puedes adjuntar archivos en esta tarea.", 403);
+        var initialProject = await db.Projects.AsNoTracking().SingleAsync(project => project.Id == task.ProjectId, ct);
+        if (ProjectEndpointHelpers.IsClosed(initialProject)) return ProjectEndpointHelpers.ProjectClosed();
         var uploader = await db.Users.SingleOrDefaultAsync(x => x.Id == current.UserId, ct); if (uploader is null || !uploader.IsActive) return Problem("attachment-forbidden", "No puedes adjuntar archivos en esta tarea.", 403);
         if (file is null || file.Length <= 0) return Problem("attachment-file-empty", "Selecciona un archivo con contenido.", 400);
         if (file.Length > options.Value.MaxFileSizeBytes) return Problem("attachment-file-too-large", "El archivo supera el tamaño máximo permitido.", 400);
@@ -59,17 +61,36 @@ internal static class TaskAttachmentsEndpoints
             await using var input = file.OpenReadStream();
             if (!await AttachmentFormat.MatchesAsync(input, extension, ct))
                 return Problem("attachment-file-content-mismatch", "El contenido del archivo no coincide con su formato.", 400);
+
+            // Persist the cleanup intent before writing bytes. A crash leaves a retryable job.
+            var cleanup = new AttachmentCleanup(stored, clock.UtcNow.AddHours(1));
+            db.AttachmentCleanup.Add(cleanup);
+            await db.SaveChangesAsync(ct);
+
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
+            // Hold the intent row lock for the duration of the upload and metadata commit.
+            if (await db.AttachmentCleanup.Where(item => item.StoredFileName == stored && item.DueAt == cleanup.DueAt && item.DueAt > clock.UtcNow)
+                .ExecuteUpdateAsync(update => update.SetProperty(item => item.DueAt, item => item.DueAt), ct) == 0)
+                return Problem("attachment-storage-failure", "No se pudo iniciar la carga del archivo.", 500);
+
             await storage.SaveAsync(stored, input, ct, file.ContentType);
+            var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, ct);
+            if (!await ProjectAccess.CanAccessAsync(db, task.ProjectId, current, ct))
+                return Problem("attachment-forbidden", "No tienes acceso a esta tarea.", 403);
+            if (project is null || ProjectEndpointHelpers.IsClosed(project))
+                return ProjectEndpointHelpers.ProjectClosed();
+
+            var attachment = TaskAttachment.Create(task.Id, current.UserId, original, stored, file.ContentType, file.Length, clock);
+            db.TaskAttachments.Add(attachment);
+            db.AttachmentCleanup.Remove(cleanup);
+            activity.Record(task.ProjectId, task.Id, ActivityType.AttachmentAdded, new { attachmentId = attachment.Id, fileName = attachment.OriginalFileName });
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Results.Created($"/api/tasks/{task.Id}/attachments/{attachment.Id}", Response(attachment, uploader));
         }
-        catch { return Problem("attachment-storage-failure", "No se pudo guardar el archivo.", 500); }
-        try
+        catch (Exception) when (!ct.IsCancellationRequested)
         {
-            var attachment = TaskAttachment.Create(task.Id, current.UserId, original, stored, file.ContentType, file.Length, clock); db.TaskAttachments.Add(attachment); activity.Record(task.ProjectId, task.Id, ActivityType.AttachmentAdded, new { attachmentId = attachment.Id, fileName = attachment.OriginalFileName }); await db.SaveChangesAsync(ct); return Results.Created($"/api/tasks/{task.Id}/attachments/{attachment.Id}", Response(attachment, uploader));
-        }
-        catch
-        {
-            try { await storage.DeleteAsync(stored, ct); } catch { }
-            return Problem("attachment-storage-failure", "No se pudo registrar el archivo.", 500);
+            return Problem("attachment-storage-failure", "No se pudo guardar el archivo.", 500);
         }
     }
     private static async Task<IResult> List(Guid taskId, NakamaDbContext db, ICurrentUser current, CancellationToken ct)
@@ -84,13 +105,27 @@ internal static class TaskAttachmentsEndpoints
         var attachment = await db.TaskAttachments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == attachmentId && x.TaskId == taskId, ct); if (attachment is null) return Problem("attachment-not-found", "No existe el archivo.", 404);
         try { var stream = await storage.OpenReadAsync(attachment.StoredFileName, ct); return stream is null ? Problem("attachment-not-found", "No existe el archivo.", 404) : Results.File(stream, attachment.ContentType, attachment.OriginalFileName, enableRangeProcessing: true); } catch { return Problem("attachment-storage-failure", "No se pudo abrir el archivo.", 500); }
     }
-    private static async Task<IResult> Delete(Guid taskId, Guid attachmentId, NakamaDbContext db, IActivityRecorder activity, ICurrentUser current, IAttachmentStorage storage, CancellationToken ct)
+    private static async Task<IResult> Delete(Guid taskId, Guid attachmentId, NakamaDbContext db, IActivityRecorder activity, ICurrentUser current, IClock clock, CancellationToken ct)
     {
         var task = await AccessibleTask(taskId, db, current, ct); if (task is null) return Problem("attachment-forbidden", "No puedes eliminar archivos en esta tarea.", 403);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, ct);
+        if (!await ProjectAccess.CanAccessAsync(db, task.ProjectId, current, ct)) return Problem("attachment-forbidden", "No tienes acceso a esta tarea.", 403);
+        if (project is null || ProjectEndpointHelpers.IsClosed(project)) return ProjectEndpointHelpers.ProjectClosed();
         var attachment = await db.TaskAttachments.SingleOrDefaultAsync(x => x.Id == attachmentId && x.TaskId == taskId, ct); if (attachment is null) return Problem("attachment-not-found", "No existe el archivo.", 404); if (attachment.UploadedByUserId != current.UserId && !await CurrentUserAccess.IsActiveAdminAsync(db, current, ct)) return Problem("attachment-forbidden", "No puedes eliminar este archivo.", 403);
-        try { await storage.DeleteAsync(attachment.StoredFileName, ct); } catch { return Problem("attachment-storage-failure", "No se pudo eliminar el archivo.", 500); }
-        db.TaskAttachments.Remove(attachment); activity.Record(task.ProjectId, task.Id, ActivityType.AttachmentDeleted, new { attachmentId, fileName = attachment.OriginalFileName });
-        try { await db.SaveChangesAsync(ct); return Results.NoContent(); } catch { return Problem("attachment-storage-failure", "No se pudo eliminar el registro del archivo.", 500); }
+        db.AttachmentCleanup.Add(new AttachmentCleanup(attachment.StoredFileName, clock.UtcNow));
+        db.TaskAttachments.Remove(attachment);
+        activity.Record(task.ProjectId, task.Id, ActivityType.AttachmentDeleted, new { attachmentId, fileName = attachment.OriginalFileName });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Results.NoContent();
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            return Problem("attachment-storage-failure", "No se pudo eliminar el registro del archivo.", 500);
+        }
     }
     private static TaskAttachmentResponse Response(TaskAttachment attachment, User user) => new(attachment.Id, attachment.OriginalFileName, attachment.ContentType, attachment.SizeBytes, new(user.Id, user.FullName), attachment.CreatedAt);
 }

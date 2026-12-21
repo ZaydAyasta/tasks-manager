@@ -4,6 +4,7 @@ using Nakama.Api.Modules.Projects.Domain;
 using Nakama.Api.Modules.Activity;
 using Nakama.Api.Modules.Activity.Domain;
 using Nakama.Api.Modules.Identity.Authentication;
+using DomainTaskStatus = Nakama.Api.Modules.Tasks.Domain.TaskStatus;
 
 namespace Nakama.Api.Modules.Projects.Features;
 
@@ -13,7 +14,8 @@ internal static class RemoveProjectMember
 
     private static async Task<IResult> HandleAsync(Guid projectId, Guid userId, NakamaDbContext dbContext, IActivityRecorder activities, CancellationToken cancellationToken)
     {
-        if (!await dbContext.Projects.AsNoTracking().AnyAsync(project => project.Id == projectId, cancellationToken))
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        if (await ProjectEndpointHelpers.FindProjectForUpdateAsync(dbContext, projectId, cancellationToken) is null)
         {
             return ProjectEndpointHelpers.ProjectNotFound(projectId);
         }
@@ -37,7 +39,8 @@ internal static class RemoveProjectMember
             return ProjectEndpointHelpers.Problem("project-member-still-assigned-to-stages", "El usuario sigue asignado a etapas del proyecto.", StatusCodes.Status409Conflict);
         }
 
-        if (await dbContext.TaskAssignees.AnyAsync(assignee => assignee.UserId == userId && dbContext.Tasks.Any(task => task.Id == assignee.TaskId && task.ProjectId == projectId), cancellationToken))
+        if (await dbContext.TaskAssignees.AnyAsync(assignee => assignee.UserId == userId && dbContext.Tasks.Any(task => task.Id == assignee.TaskId && task.ProjectId == projectId &&
+            task.Status != DomainTaskStatus.Completed && task.Status != DomainTaskStatus.Cancelled), cancellationToken))
         {
             return ProjectEndpointHelpers.Problem("project-member-still-assigned", "El usuario sigue asignado a tareas del proyecto.", StatusCodes.Status409Conflict);
         }
@@ -45,6 +48,7 @@ internal static class RemoveProjectMember
         dbContext.ProjectMembers.Remove(member);
         activities.Record(projectId, null, ActivityType.ProjectMemberRemoved, new { memberUserId = userId });
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();
     }
 }

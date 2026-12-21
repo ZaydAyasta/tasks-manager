@@ -23,6 +23,19 @@ internal static class ProjectEndpointHelpers
     public static Task<Project?> FindProjectAsync(NakamaDbContext dbContext, Guid id, CancellationToken cancellationToken) =>
         dbContext.Projects.SingleOrDefaultAsync(project => project.Id == id, cancellationToken);
 
+    // Serialize project mutations without blocking foreign-key reference checks.
+    public static async Task<Project?> FindProjectForUpdateAsync(NakamaDbContext dbContext, Guid id, CancellationToken cancellationToken)
+    {
+        var projects = await dbContext.Projects
+            .FromSqlInterpolated($"SELECT * FROM projects WHERE id = {id} FOR NO KEY UPDATE")
+            .ToListAsync(cancellationToken);
+        return projects.SingleOrDefault();
+    }
+
+    public static bool IsClosed(Project project) => project.Status is ProjectStatus.Completed or ProjectStatus.Cancelled;
+
+    public static IResult ProjectClosed() => Problem("project-closed", "El proyecto está cerrado.", StatusCodes.Status409Conflict);
+
     public static Task<User?> FindUserAsync(NakamaDbContext dbContext, Guid id, CancellationToken cancellationToken) =>
         dbContext.Users.SingleOrDefaultAsync(user => user.Id == id, cancellationToken);
 

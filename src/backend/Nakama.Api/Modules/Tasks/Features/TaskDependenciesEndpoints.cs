@@ -37,6 +37,9 @@ internal static class TaskDependenciesEndpoints
         if (task is null) return Problem("task-not-found", 404);
         if (!await ProjectAccess.CanAccessAsync(db, task.ProjectId, currentUser, ct)) return Problem("task-forbidden", 403);
         if (!await TaskAccess.CanWorkAsync(db, task, currentUser, ct)) return Problem("task-forbidden", 403);
+        if (await db.Projects.AnyAsync(project => project.Id == task.ProjectId &&
+            (project.Status == Modules.Projects.Domain.ProjectStatus.Completed || project.Status == Modules.Projects.Domain.ProjectStatus.Cancelled), ct))
+            return Problem("task-project-closed", 409);
         if (!IsEditable(task)) return Problem("task-dependencies-read-only", 409);
         if (request.TaskVersion is not > 0 || request.TaskVersion != task.Version) return Problem("task-version-conflict", 409);
         if (request.DependsOnTaskId is not { } prerequisiteId || prerequisiteId == id) return Problem("task-dependency-self-reference", 409);
@@ -117,6 +120,9 @@ internal static class TaskDependenciesEndpoints
         if (task is null) return Problem("task-not-found", 404);
         if (!await ProjectAccess.CanAccessAsync(db, task.ProjectId, currentUser, ct)) return Problem("task-forbidden", 403);
         if (!await TaskAccess.CanWorkAsync(db, task, currentUser, ct)) return Problem("task-forbidden", 403);
+        if (await db.Projects.AnyAsync(project => project.Id == task.ProjectId &&
+            (project.Status == Modules.Projects.Domain.ProjectStatus.Completed || project.Status == Modules.Projects.Domain.ProjectStatus.Cancelled), ct))
+            return Problem("task-project-closed", 409);
         if (!IsEditable(task)) return Problem("task-dependencies-read-only", 409);
         if (request.TaskVersion is not > 0 || request.TaskVersion != task.Version) return Problem("task-version-conflict", 409);
         var dependency = await db.TaskDependencies.SingleOrDefaultAsync(x => x.Id == dependencyId && x.TaskId == id, ct);

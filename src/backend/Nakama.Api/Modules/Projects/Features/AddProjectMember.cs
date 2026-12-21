@@ -14,11 +14,14 @@ internal static class AddProjectMember
 
     private static async Task<IResult> HandleAsync(Guid projectId, AddProjectMemberRequest request, NakamaDbContext dbContext, IClock clock, IActivityRecorder activities, CancellationToken cancellationToken)
     {
-        var project = await ProjectEndpointHelpers.FindProjectAsync(dbContext, projectId, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(dbContext, projectId, cancellationToken);
         if (project is null)
         {
             return ProjectEndpointHelpers.ProjectNotFound(projectId);
         }
+
+        if (ProjectEndpointHelpers.IsClosed(project)) return ProjectEndpointHelpers.ProjectClosed();
 
         if (request.UserId is not { } userId || userId == Guid.Empty)
         {
@@ -47,6 +50,7 @@ internal static class AddProjectMember
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateException exception) when (ProjectEndpointHelpers.IsMemberUniqueViolation(exception))
         {

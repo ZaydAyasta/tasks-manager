@@ -4,7 +4,7 @@ const { auth, tasks, comments, attachments, projects } = vi.hoisted(() => ({
   auth: { isAdmin: false, user: { id: 'member' } },
   tasks: Object.fromEntries(['get', 'subtasks', 'blockers', 'dependencies', 'dependents', 'activity', 'workflow', 'addDependency', 'removeDependency'].map(key => [key, vi.fn()])),
   comments: { list: vi.fn(), create: vi.fn() }, attachments: { list: vi.fn() },
-  projects: { members: vi.fn(), stages: vi.fn(), tasks: vi.fn() }
+  projects: { get: vi.fn(), members: vi.fn(), stages: vi.fn(), tasks: vi.fn() }
 }))
 vi.mock('../../app/stores/auth.store', () => ({ useAuthStore: () => auth }))
 vi.mock('./tasks.service', () => ({ tasksService: tasks, workflowActions: (status, admin) => status === 'Pending' ? [{ id: 'start', label: 'Iniciar' }] : [] }))
@@ -20,7 +20,7 @@ beforeEach(() => {
   for (const key of ['subtasks', 'blockers', 'dependencies', 'dependents']) tasks[key].mockResolvedValue([])
   tasks.activity.mockResolvedValue({ items: [], nextCursor: null })
   comments.list.mockResolvedValue({ items: [], nextCursor: null }); attachments.list.mockResolvedValue([])
-  projects.members.mockResolvedValue([]); projects.stages.mockResolvedValue([])
+  projects.get.mockResolvedValue({ status: 'Active' }); projects.members.mockResolvedValue([]); projects.stages.mockResolvedValue([])
   projects.tasks.mockResolvedValue([{ id: 'prerequisite', title: 'Prepare files' }])
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
@@ -61,4 +61,14 @@ it('loads subsequent comments and activity pages with their respective cursors',
   expect(tasks.activity).toHaveBeenLastCalledWith('task', 'activity-next')
   expect(comments.list).toHaveBeenLastCalledWith('task', 'comments-next')
   expect(view.text()).toContain('editó la tarea'); expect(view.text()).toContain('Second page')
+})
+
+it('closed project remains readable and hides comment and attachment mutations', async () => {
+  auth.isAdmin = true
+  projects.get.mockResolvedValue({ status: 'Completed' })
+  const view = render(); await flushPromises()
+  expect(view.text()).toContain('Review evidence')
+  expect(button(view, 'Comentar')).toBeUndefined()
+  expect(button(view, 'Subir archivo')).toBeUndefined()
+  expect(button(view, 'Iniciar')).toBeUndefined()
 })

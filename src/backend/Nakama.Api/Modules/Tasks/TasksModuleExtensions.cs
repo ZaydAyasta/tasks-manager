@@ -16,6 +16,7 @@ public static class TasksModuleExtensions
             services.AddScoped<Infrastructure.IAttachmentStorage, Infrastructure.LocalAttachmentStorage>();
         }
 
+        services.AddHostedService<AttachmentCleanupWorker>();
         return services;
     }
     public static IEndpointRouteBuilder MapTasksEndpoints(this IEndpointRouteBuilder app)

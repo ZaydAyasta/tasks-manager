@@ -24,7 +24,8 @@ internal static class ChangeProjectStatus
 
     private static async Task<IResult> HandleAsync(Guid id, ProjectVersionRequest request, NakamaDbContext dbContext, IClock clock, IActivityRecorder activities, ProjectStatus targetStatus, CancellationToken cancellationToken)
     {
-        var project = await ProjectEndpointHelpers.FindProjectAsync(dbContext, id, cancellationToken);
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(dbContext, id, cancellationToken);
         if (project is null)
         {
             return ProjectEndpointHelpers.ProjectNotFound(id);
@@ -33,6 +34,15 @@ internal static class ChangeProjectStatus
         if (!ProjectEndpointHelpers.HasExpectedVersion(project, request.Version))
         {
             return ProjectEndpointHelpers.VersionConflict();
+        }
+
+        if (targetStatus is ProjectStatus.Completed or ProjectStatus.Cancelled &&
+            await dbContext.Tasks.AnyAsync(task => task.ProjectId == id &&
+                task.Status != Modules.Tasks.Domain.TaskStatus.Completed &&
+                task.Status != Modules.Tasks.Domain.TaskStatus.Cancelled, cancellationToken))
+        {
+            return ProjectEndpointHelpers.Problem("project-open-tasks",
+                "Completa o cancela las tareas abiertas antes de cerrar el proyecto.", StatusCodes.Status409Conflict);
         }
 
         try
@@ -63,6 +73,7 @@ internal static class ChangeProjectStatus
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {

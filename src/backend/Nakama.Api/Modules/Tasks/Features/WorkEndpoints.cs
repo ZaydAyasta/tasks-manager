@@ -32,7 +32,9 @@ internal static class WorkEndpoints
                     join assignee in db.TaskAssignees.AsNoTracking() on task.Id equals assignee.TaskId
                     join project in db.Projects.AsNoTracking() on task.ProjectId equals project.Id
                     join stage in db.Stages.AsNoTracking() on task.StageId equals stage.Id
-                    where assignee.UserId == currentUser.UserId
+                    where assignee.UserId == currentUser.UserId &&
+                        (db.Users.Any(user => user.Id == currentUser.UserId && user.IsActive && user.Role == Modules.Identity.Domain.UserRole.Admin) ||
+                         db.ProjectMembers.Any(member => member.ProjectId == project.Id && member.UserId == currentUser.UserId))
                     select new { Task = task, Project = project, Stage = stage, PriorityRank = task.Priority == TaskPriority.Critical ? 0 : task.Priority == TaskPriority.High ? 1 : task.Priority == TaskPriority.Medium ? 2 : 3 };
         if (parsedStatus is { } workStatus) query = query.Where(item => item.Task.Status == workStatus);
         else query = query.Where(item => item.Task.Status != DomainTaskStatus.Completed && item.Task.Status != DomainTaskStatus.Cancelled);

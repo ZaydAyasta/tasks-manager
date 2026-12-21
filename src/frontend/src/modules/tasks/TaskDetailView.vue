@@ -16,6 +16,7 @@ import MemberSelector from '../projects/MemberSelector.vue'
 const props = defineProps({ taskId: String })
 const auth = useAuthStore()
 const task = ref(null)
+const project = ref(null)
 const subtasks = ref([])
 const blockers = ref([])
 const dependencies = ref([])
@@ -43,8 +44,9 @@ const fileInput = ref(null)
 const editModal = ref(false)
 const moveStageId = ref('')
 const dependencyTaskId = ref('')
-const canManage = computed(() => auth.isAdmin)
-const canWork = computed(() => canManage.value || task.value?.assignees?.some(person => person.id === auth.user?.id))
+const projectClosed = computed(() => ['Completed', 'Cancelled'].includes(project.value?.status))
+const canManage = computed(() => auth.isAdmin && !projectClosed.value)
+const canWork = computed(() => !projectClosed.value && (canManage.value || task.value?.assignees?.some(person => person.id === auth.user?.id)))
 const editable = computed(() => ['Pending', 'InProgress', 'Blocked'].includes(task.value?.status))
 const mutable = computed(() => canWork.value && editable.value)
 const terminal = computed(() => ['Completed', 'Cancelled'].includes(task.value?.status))
@@ -53,8 +55,8 @@ const availableAssigneeMembers = computed(() => members.value.map(member => ({ .
 const activeStages = computed(() => stages.value.filter(stage => stage.isActive && stage.id !== task.value?.stageId))
 const actions = computed(() => canWork.value ? workflowActions(task.value?.status, canManage.value) : [])
 const availableDependencies = computed(() => projectTasks.value.filter(item => item.id !== task.value?.id && !dependencies.value.some(dependency => dependency.dependsOnTask.id === item.id)))
-const canDeleteComment = comment => comment.author.id === auth.user?.id || canManage.value
-const canDeleteAttachment = attachment => attachment.uploadedBy.id === auth.user?.id || canManage.value
+const canDeleteComment = comment => !projectClosed.value && (comment.author.id === auth.user?.id || canManage.value)
+const canDeleteAttachment = attachment => !projectClosed.value && (attachment.uploadedBy.id === auth.user?.id || canManage.value)
 const formatFileSize = bytes => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
 async function load() {
@@ -71,6 +73,9 @@ async function load() {
     activity.value = data[5].items || []; activityCursor.value = data[5].nextCursor
     comments.value = data[6].items || []; commentCursor.value = data[6].nextCursor
     attachments.value = data[7] || []
+    const detail = await projectsService.get(task.value.projectId)
+    if (requestedTaskId !== props.taskId) return
+    project.value = detail
     if (canManage.value) [members.value, stages.value] = await Promise.all([
       projectsService.members(task.value.projectId), projectsService.stages(task.value.projectId)
     ])
@@ -194,14 +199,14 @@ watch(() => props.taskId, () => {
         </section>
         <section class="detail-section attachments">
           <header><h2>Archivos</h2></header>
-          <label class="file-picker">Adjuntar archivo<input ref="fileInput" type="file" @change="selectedFile = $event.target.files?.[0] || null" /></label>
-          <button class="button secondary" :disabled="busy || !selectedFile" @click="upload">{{ uploading ? 'Subiendo archivo...' : 'Subir archivo' }}</button>
+          <label v-if="!projectClosed" class="file-picker">Adjuntar archivo<input ref="fileInput" type="file" @change="selectedFile = $event.target.files?.[0] || null" /></label>
+          <button v-if="!projectClosed" class="button secondary" :disabled="busy || !selectedFile" @click="upload">{{ uploading ? 'Subiendo archivo...' : 'Subir archivo' }}</button>
           <p v-if="selectedFile" class="muted">{{ selectedFile.name }}</p>
           <ul class="attachment-list"><li v-for="attachment in attachments" :key="attachment.id"><div><b>{{ attachment.fileName }}</b><small>{{ attachment.contentType }} · {{ formatFileSize(attachment.sizeBytes) }} · {{ attachment.uploadedBy.fullName }}</small></div><button class="text-button" @click="download(attachment)">Descargar</button><button v-if="canDeleteAttachment(attachment)" class="text-button danger" :disabled="busy" @click="run(() => attachmentsService.remove(task.id, attachment.id))">Eliminar</button></li><li v-if="!attachments.length" class="muted">No hay archivos adjuntos.</li></ul>
         </section>
         <section class="detail-section comments">
           <header><h2>Comentarios</h2></header>
-          <form class="comment-form" @submit.prevent="comment"><textarea v-model="commentContent" maxlength="4000" aria-label="Nuevo comentario" placeholder="Escribe una actualización para el equipo" required /><button class="button primary" :disabled="busy">Comentar</button></form>
+          <form v-if="!projectClosed" class="comment-form" @submit.prevent="comment"><textarea v-model="commentContent" maxlength="4000" aria-label="Nuevo comentario" placeholder="Escribe una actualización para el equipo" required /><button class="button primary" :disabled="busy">Comentar</button></form>
           <ol class="comment-list"><li v-for="item in comments" :key="item.id"><header><b>{{ item.author.fullName }}</b><small>{{ new Date(item.createdAt).toLocaleString('es-PE') }} <em v-if="item.isEdited">Editado</em></small></header><textarea v-if="editingComment?.id === item.id" v-model="editingComment.content" aria-label="Editar comentario" maxlength="4000" /><p v-else>{{ item.content }}</p><div v-if="canDeleteComment(item)"><button v-if="item.author.id === auth.user?.id" class="text-button" @click="editingComment = { ...item }">Editar</button><button v-if="editingComment?.id === item.id" class="text-button" :disabled="busy" @click="updateComment(item)">Guardar</button><button class="text-button danger" :disabled="busy" @click="run(() => commentsService.remove(task.id, item.id))">Eliminar</button></div></li><li v-if="!comments.length" class="muted">Aún no hay comentarios.</li></ol>
           <button v-if="commentCursor" class="button secondary" :disabled="Boolean(paging)" @click="loadMore('comments')">{{ paging === 'comments' ? 'Cargando...' : 'Cargar más comentarios' }}</button>
         </section>

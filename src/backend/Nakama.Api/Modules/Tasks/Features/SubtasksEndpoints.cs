@@ -42,6 +42,9 @@ internal static class SubtasksEndpoints
         var task = await db.Tasks.SingleOrDefaultAsync(x => x.Id == taskId, ct);
         if (task is null) return (null, Problem("task-not-found", 404));
         if (!await TaskAccess.CanWorkAsync(db, task, currentUser, ct)) return (null, Problem("task-forbidden", 403));
+        if (await db.Projects.AnyAsync(project => project.Id == task.ProjectId &&
+            (project.Status == Modules.Projects.Domain.ProjectStatus.Completed || project.Status == Modules.Projects.Domain.ProjectStatus.Cancelled), ct))
+            return (null, Problem("task-project-closed", 409));
         if (!IsMutable(task)) return (null, Problem("task-subtasks-read-only", 409));
         if (version is not > 0 || version != task.Version) return (null, Problem("task-version-conflict", 409));
         return (task, null);

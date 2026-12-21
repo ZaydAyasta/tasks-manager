@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using Nakama.Api.Modules.Identity.Features;
 using Nakama.Api.Modules.Projects.Features;
 using Nakama.Api.Tests.Identity;
+using Nakama.Api.Modules.Tasks.Features;
 using Xunit;
 
 namespace Nakama.Api.Tests.Projects;
@@ -94,6 +95,56 @@ public sealed class ProjectsApiTests(PostgresApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NoContent, firstUpdate.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, staleUpdate.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Closing_requires_terminal_tasks_and_closed_project_rejects_structural_changes()
+    {
+        await factory.ResetDatabaseAsync();
+        using var client = factory.CreateClient();
+        var member = await CreateUserAsync(client, "closing-member@nakama.com");
+        var project = await CreateProjectAsync(client);
+        var stage = (await (await client.PostAsJsonAsync($"/api/projects/{project.Id}/stages",
+            new { name = "Stage" })).Content.ReadFromJsonAsync<StageResponse>())!;
+        var task = (await (await client.PostAsJsonAsync($"/api/projects/{project.Id}/tasks",
+            new { stageId = stage.Id, title = "Open task", priority = "Medium" })).Content.ReadFromJsonAsync<TaskResponse>())!;
+
+        foreach (var action in new[] { "complete", "cancel" })
+        {
+            var blocked = await client.PostAsJsonAsync($"/api/projects/{project.Id}/{action}", new { version = project.Version });
+            Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+            Assert.Contains("project-open-tasks", await blocked.Content.ReadAsStringAsync());
+        }
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"/api/tasks/{task.Id}/cancel", new { version = task.Version })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"/api/projects/{project.Id}/complete", new { version = project.Version })).StatusCode);
+        var closed = (await client.GetFromJsonAsync<ProjectDetailResponse>($"/api/projects/{project.Id}"))!;
+        Assert.Equal("Completed", closed.Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"/api/projects/{project.Id}", new { name = "Changed", version = closed.Version })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/projects/{project.Id}/members", new { userId = member.Id })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync($"/api/projects/{project.Id}/tasks", new { stageId = stage.Id, title = "Late", priority = "Medium" })).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Concurrent_closure_and_task_creation_cannot_leave_an_open_task_in_a_closed_project()
+    {
+        await factory.ResetDatabaseAsync();
+        using var client = factory.CreateClient();
+        var project = await CreateProjectAsync(client);
+        var stage = (await (await client.PostAsJsonAsync($"/api/projects/{project.Id}/stages",
+            new { name = "Stage" })).Content.ReadFromJsonAsync<StageResponse>())!;
+        var close = client.PostAsJsonAsync($"/api/projects/{project.Id}/complete", new { version = project.Version });
+        var create = client.PostAsJsonAsync($"/api/projects/{project.Id}/tasks",
+            new { stageId = stage.Id, title = "Concurrent task", priority = "Medium" });
+        await Task.WhenAll(close, create);
+
+        if (close.Result.StatusCode == HttpStatusCode.NoContent)
+            Assert.Equal(HttpStatusCode.Conflict, create.Result.StatusCode);
+        else
+        {
+            Assert.Equal(HttpStatusCode.Conflict, close.Result.StatusCode);
+            Assert.Equal(HttpStatusCode.Created, create.Result.StatusCode);
+        }
     }
 
     private static async Task<UserDetailResponse> CreateUserAsync(HttpClient client, string email)

@@ -19,6 +19,8 @@ internal static class UpdateProject
             return ProjectEndpointHelpers.ProjectNotFound(id);
         }
 
+        if (ProjectEndpointHelpers.IsClosed(project)) return ProjectEndpointHelpers.ProjectClosed();
+
         if (!ProjectEndpointHelpers.HasExpectedVersion(project, request.Version))
         {
             return ProjectEndpointHelpers.VersionConflict();

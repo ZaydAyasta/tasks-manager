@@ -1,21 +1,58 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../app/stores/auth.store'; import { projectsService } from './projects.service'; import { stagesService } from './stages.service'; import { usersService } from './users.service'; import { tasksService } from '../tasks/tasks.service'; import { adminErrorMessage, projectPayload, runAdminMutation, taskPayload } from '../../app/services/admin-ui'; import AsyncState from '../../shared/components/AsyncState.vue'; import Badges from '../../shared/components/Badges.vue'; import BaseModal from '../../shared/components/BaseModal.vue'; import ProjectForm from './ProjectForm.vue'; import StageForm from './StageForm.vue'; import TaskForm from '../tasks/TaskForm.vue'; import ProjectMembersPanel from './ProjectMembersPanel.vue'; import StageMembersPanel from './StageMembersPanel.vue'
 import ProjectActivity from './ProjectActivity.vue'
 import StageBoard from './StageBoard.vue'
 import { calendarDate } from '../../shared/presentation'
-const props = defineProps({ projectId: String }); const auth = useAuthStore(); const project = ref(null); const stages = ref([]); const tasks = ref([]); const members = ref([]); const users = ref([]); const stageMembers = ref({}); const loading = ref(true); const error = ref(''); const activeTab = ref('board'); const busy = ref(false); const editProject = ref(false); const stageModal = ref(null); const taskModal = ref(null)
+const props = defineProps({ projectId: String }); const auth = useAuthStore(); const project = ref(null); const stages = ref([]); const tasks = ref([]); const members = ref([]); const users = ref([]); const stageMembers = ref({}); const loading = ref(true); const error = ref(''); const route = useRoute(); const router = useRouter(); const tabLoading = ref(false); const tabError = ref(''); const actionError = ref(''); const busy = ref(false); const editProject = ref(false); const stageModal = ref(null); const taskModal = ref(null)
 const canManage = computed(() => auth.isAdmin); const editable = computed(() => ['Active', 'Paused'].includes(project.value?.status)); const tabs = computed(() => [
   { id: 'board', label: 'Tablero' },
   { id: 'members', label: 'Equipo' },
   ...(canManage.value ? [{ id: 'settings', label: 'Configurar etapas' }] : []),
   { id: 'activity', label: 'Historial' }
 ])
+const activeTab = computed(() => tabs.value.some(tab => tab.id === route.query.tab) ? route.query.tab : 'board')
+function selectTab(tab) {
+  if (tab === activeTab.value) return
+  router.push({ path: route.path, query: { ...route.query, tab: tab === 'board' ? undefined : tab } })
+}
 const stageMemberList = stage => stageMembers.value[stage.id] || []
 const orderFeedback = ref('')
 const orderError = ref('')
-async function load() { loading.value = true; try { const values = await Promise.all([projectsService.get(props.projectId), projectsService.stages(props.projectId), projectsService.tasks(props.projectId), projectsService.members(props.projectId), canManage.value ? usersService.list() : Promise.resolve([])]); [project.value, stages.value, tasks.value, members.value, users.value] = values; if (canManage.value) { const pairs = await Promise.all(stages.value.map(async stage => [stage.id, await stagesService.members(props.projectId, stage.id)])); stageMembers.value = Object.fromEntries(pairs) } } catch (e) { error.value = e.message } finally { loading.value = false } }
-async function mutate(operation) { busy.value = true; const ok = await runAdminMutation(operation, load, message => error.value = message); busy.value = false; return ok }
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    const [detail, stageList, taskList, memberList] = await Promise.all([
+      projectsService.get(props.projectId), projectsService.stages(props.projectId),
+      projectsService.tasks(props.projectId), projectsService.members(props.projectId)
+    ])
+    stages.value = stageList; tasks.value = taskList; members.value = memberList
+    project.value = detail
+  } catch (cause) { error.value = cause.message }
+  finally { loading.value = false }
+}
+watch([activeTab, project, canManage], async ([tab, detail, manage], _, onCleanup) => {
+  let cancelled = false
+  onCleanup(() => { cancelled = true })
+  tabError.value = ''
+  tabLoading.value = false
+  if (!detail || !manage || !['members', 'settings'].includes(tab)) return
+  if (tab === 'members' && !editable.value) return
+  tabLoading.value = true
+  try {
+    if (tab === 'members') {
+      const result = await usersService.list()
+      if (!cancelled) users.value = result
+    } else {
+      const result = await stagesService.projectMembers(detail.id)
+      if (!cancelled) stageMembers.value = result
+    }
+  } catch (cause) { if (!cancelled) tabError.value = cause.message }
+  finally { if (!cancelled) tabLoading.value = false }
+})
+async function mutate(operation) { busy.value = true; actionError.value = ''; const ok = await runAdminMutation(operation, load, message => actionError.value = message); busy.value = false; return ok }
 async function saveProject(form) { if (await mutate(() => projectsService.update(project.value.id, { ...projectPayload(form), version: project.value.version }))) editProject.value = false }
 async function lifecycle(action, terminal = false) { if (terminal && !window.confirm(`¿${action === 'complete' ? 'Completar' : 'Cancelar'} este proyecto?`)) return; await mutate(() => projectsService.lifecycle(project.value.id, action, project.value.version)) }
 async function saveStage(form) { const current = stageModal.value; const operation = current?.stage ? () => stagesService.update(project.value.id, current.stage.id, { ...form, version: current.stage.version }) : () => stagesService.create(project.value.id, form); if (await mutate(operation)) stageModal.value = null }
@@ -59,7 +96,7 @@ async function addStageMember(stage, userId, role) { await mutate(() => stagesSe
 async function removeStageMember(stage, member) { await mutate(() => stagesService.removeMember(project.value.id, stage.id, member.userId)) }
 onMounted(load)
 </script>
-<template><section class="page"><AsyncState :loading="loading" :error="error" :empty="false"><header class="page-header board-header"><div><RouterLink to="/projects" class="back-link">← Proyectos</RouterLink><div class="title-line"><h1>{{ project.name }}</h1><Badges :value="project.status" type="project" /></div><p>{{ project.description || 'Sin descripción del proyecto.' }}</p><p class="project-dates">{{ calendarDate(project.startDate) || 'Sin inicio' }} — {{ calendarDate(project.endDate) || 'Sin fin' }}</p></div><div v-if="canManage" class="action-row"><button class="button secondary" :disabled="busy || !editable" @click="editProject = true">Editar</button><button v-if="project.status === 'Active'" class="button secondary" :disabled="busy" @click="lifecycle('pause')">Pausar</button><button v-if="project.status === 'Paused'" class="button secondary" :disabled="busy" @click="lifecycle('resume')">Reanudar</button><button v-if="editable" class="button secondary" :disabled="busy" @click="lifecycle('complete', true)">Completar</button><button v-if="editable" class="button danger-button" :disabled="busy" @click="lifecycle('cancel', true)">Cancelar</button></div></header><p v-if="error" class="form-error">{{ error }}</p><nav class="local-tabs" aria-label="Vistas del proyecto"><button v-for="tab in tabs" :key="tab.id" type="button" :aria-pressed="activeTab === tab.id" :class="{ active: activeTab === tab.id }" @click="activeTab = tab.id">{{ tab.label }}</button></nav><StageBoard
+<template><section class="page"><AsyncState :loading="loading" :error="error" :empty="false"><header class="page-header board-header"><div><RouterLink to="/projects" class="back-link">← Proyectos</RouterLink><div class="title-line"><h1>{{ project.name }}</h1><Badges :value="project.status" type="project" /></div><p>{{ project.description || 'Sin descripción del proyecto.' }}</p><p class="project-dates">{{ calendarDate(project.startDate) || 'Sin inicio' }} — {{ calendarDate(project.endDate) || 'Sin fin' }}</p></div><div v-if="canManage" class="action-row"><button class="button secondary" :disabled="busy || !editable" @click="editProject = true">Editar</button><button v-if="project.status === 'Active'" class="button secondary" :disabled="busy" @click="lifecycle('pause')">Pausar</button><button v-if="project.status === 'Paused'" class="button secondary" :disabled="busy" @click="lifecycle('resume')">Reanudar</button><button v-if="editable" class="button secondary" :disabled="busy" @click="lifecycle('complete', true)">Completar</button><button v-if="editable" class="button danger-button" :disabled="busy" @click="lifecycle('cancel', true)">Cancelar</button></div></header><p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p><nav class="local-tabs" aria-label="Vistas del proyecto"><button v-for="tab in tabs" :key="tab.id" type="button" :aria-pressed="activeTab === tab.id" :class="{ active: activeTab === tab.id }" @click="selectTab(tab.id)">{{ tab.label }}</button></nav><AsyncState :loading="tabLoading" :error="tabError"><StageBoard
     v-if="activeTab === 'board'"
     :stages="stages"
     :tasks="tasks"
@@ -74,4 +111,4 @@ onMounted(load)
     @add-task="stage => taskModal = stage"
     @reorder="reorder"
   />
-  <ProjectMembersPanel v-else-if="activeTab === 'members'" :members="members" :users="users" :can-manage="canManage" :submitting="busy" @add="userId => mutate(() => projectsService.addMember(project.id, userId))" @remove="removeMember" /><ProjectActivity v-else-if="activeTab === 'activity'" :key="projectId" :project-id="projectId" /><section v-else class="config-panel"><header><div><p class="eyebrow">FLUJO</p><h2>Configuración de etapas</h2><p>Define quién participa en cada parte del proceso.</p></div></header><StageMembersPanel v-for="stage in stages" :key="stage.id" :stage="stage" :members="stageMemberList(stage)" :project-members="members" :can-manage="canManage" :submitting="busy" @add="addStageMember" @remove="removeStageMember" /></section><BaseModal v-model="editProject" title="Editar proyecto"><ProjectForm :project="project" :submitting="busy" @submit="saveProject" /></BaseModal><BaseModal :model-value="Boolean(stageModal)" :title="stageModal?.stage ? 'Editar etapa' : 'Nueva etapa'" @update:model-value="value => { if (!value) stageModal = null }"><StageForm :stage="stageModal?.stage" :submitting="busy" @submit="saveStage" /></BaseModal><BaseModal :model-value="Boolean(taskModal)" title="Nueva tarea" @update:model-value="value => { if (!value) taskModal = null }"><TaskForm :submitting="busy" @submit="saveTask" /></BaseModal></AsyncState></section></template>
+  <ProjectMembersPanel v-else-if="activeTab === 'members'" :members="members" :users="users" :can-manage="canManage" :can-add="editable" :submitting="busy" @add="userId => mutate(() => projectsService.addMember(project.id, userId))" @remove="removeMember" /><ProjectActivity v-else-if="activeTab === 'activity'" :key="projectId" :project-id="projectId" /><section v-else class="config-panel"><header><div><p class="eyebrow">FLUJO</p><h2>Configuración de etapas</h2><p>Define quién participa en cada parte del proceso.</p></div></header><StageMembersPanel v-for="stage in stages" :key="stage.id" :stage="stage" :members="stageMemberList(stage)" :project-members="members" :can-manage="canManage" :can-add="editable" :submitting="busy" @add="addStageMember" @remove="removeStageMember" /></section></AsyncState><BaseModal v-model="editProject" title="Editar proyecto"><ProjectForm :project="project" :submitting="busy" @submit="saveProject" /></BaseModal><BaseModal :model-value="Boolean(stageModal)" :title="stageModal?.stage ? 'Editar etapa' : 'Nueva etapa'" @update:model-value="value => { if (!value) stageModal = null }"><StageForm :stage="stageModal?.stage" :submitting="busy" @submit="saveStage" /></BaseModal><BaseModal :model-value="Boolean(taskModal)" title="Nueva tarea" @update:model-value="value => { if (!value) taskModal = null }"><TaskForm :submitting="busy" @submit="saveTask" /></BaseModal></AsyncState></section></template>

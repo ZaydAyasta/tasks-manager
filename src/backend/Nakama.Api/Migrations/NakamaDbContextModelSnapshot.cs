@@ -896,6 +896,24 @@ namespace Nakama.Api.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Nakama.Api.Modules.Tasks.Infrastructure.AttachmentCleanup", b =>
+                {
+                    b.Property<string>("StoredFileName")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("stored_file_name");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.HasKey("StoredFileName");
+
+                    b.HasIndex("DueAt");
+
+                    b.ToTable("attachment_cleanup", (string)null);
+                });
+
             modelBuilder.Entity("Nakama.Api.Modules.Activity.Domain.ActivityLog", b =>
                 {
                     b.HasOne("Nakama.Api.Modules.Identity.Domain.User", null)

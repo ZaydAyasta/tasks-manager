@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Nakama.Api.BuildingBlocks.Persistence;
 using Nakama.Api.BuildingBlocks.Time;
 using Nakama.Api.Modules.Notifications.Infrastructure;
+using Nakama.Api.Modules.Identity.Domain;
 
 namespace Nakama.Api.Modules.Notifications;
 
@@ -52,6 +53,8 @@ internal sealed class DesktopPushWorker(
             where notification.Id == job.NotificationId && device.Id == job.SubscriptionId &&
                 device.UserId == notification.RecipientUserId && notification.ReadAt == null &&
                 user.IsActive && !user.MustChangePassword && user.SecurityVersion == device.SecurityVersion &&
+                (notification.ProjectId == null || user.Role == UserRole.Admin ||
+                    db.ProjectMembers.Any(member => member.ProjectId == notification.ProjectId && member.UserId == user.Id)) &&
                 !db.RevokedSessions.Any(session => session.Fingerprint == device.SessionFingerprint) &&
                 !db.NotificationPreferences.Any(preference => preference.UserId == device.UserId &&
                     preference.Type == notification.Type && !preference.IsEnabled)

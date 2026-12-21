@@ -38,8 +38,12 @@ internal static class TaskCommentsEndpoints
     private static async Task<IResult> Create(Guid taskId, WriteTaskCommentRequest request, NakamaDbContext db, IClock clock, IActivityRecorder activity, INotificationWriter notifications, ICurrentUser current, CancellationToken ct)
     {
         var task = await AccessibleTask(taskId, db, current, ct); if (task is null) return Problem("comment-forbidden", "No puedes comentar en esta tarea.", 403);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, ct);
+        if (!await ProjectAccess.CanAccessAsync(db, task.ProjectId, current, ct)) return Problem("comment-forbidden", "No tienes acceso a esta tarea.", 403);
+        if (project is null || ProjectEndpointHelpers.IsClosed(project)) return ProjectEndpointHelpers.ProjectClosed();
         var author = await db.Users.SingleOrDefaultAsync(x => x.Id == current.UserId, ct); if (author is null || !author.IsActive) return Problem("comment-forbidden", "No puedes comentar en esta tarea.", 403);
-        try { var comment = TaskComment.Create(task.Id, current.UserId, request.Content ?? string.Empty, clock); db.TaskComments.Add(comment); activity.Record(task.ProjectId, task.Id, ActivityType.CommentAdded, new { commentId = comment.Id }); var assignees = await db.TaskAssignees.Where(x => x.TaskId == task.Id).Select(x => x.UserId).ToListAsync(ct); await notifications.WriteAsync(assignees, current.UserId, NotificationType.CommentAdded, task.ProjectId, task.Id, new { taskTitle = task.Title }, ct); await db.SaveChangesAsync(ct); return Results.Created($"/api/tasks/{task.Id}/comments/{comment.Id}", Response(comment, author)); }
+        try { var comment = TaskComment.Create(task.Id, current.UserId, request.Content ?? string.Empty, clock); db.TaskComments.Add(comment); activity.Record(task.ProjectId, task.Id, ActivityType.CommentAdded, new { commentId = comment.Id }); var assignees = await db.TaskAssignees.Where(x => x.TaskId == task.Id).Select(x => x.UserId).ToListAsync(ct); await notifications.WriteAsync(assignees, current.UserId, NotificationType.CommentAdded, task.ProjectId, task.Id, new { taskTitle = task.Title }, ct); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return Results.Created($"/api/tasks/{task.Id}/comments/{comment.Id}", Response(comment, author)); }
         catch (ArgumentException) { return Problem("comment-validation", "El comentario debe tener entre 1 y 4000 caracteres.", 400); }
     }
     private static async Task<IResult> List(Guid taskId, string? cursor, int? limit, NakamaDbContext db, ICurrentUser current, CancellationToken ct)
@@ -55,14 +59,22 @@ internal static class TaskCommentsEndpoints
     private static async Task<IResult> Edit(Guid taskId, Guid commentId, WriteTaskCommentRequest request, NakamaDbContext db, IClock clock, IActivityRecorder activity, ICurrentUser current, CancellationToken ct)
     {
         var task = await AccessibleTask(taskId, db, current, ct); if (task is null) return Problem("comment-forbidden", "No puedes editar comentarios en esta tarea.", 403);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, ct);
+        if (!await ProjectAccess.CanAccessAsync(db, task.ProjectId, current, ct)) return Problem("comment-forbidden", "No tienes acceso a esta tarea.", 403);
+        if (project is null || ProjectEndpointHelpers.IsClosed(project)) return ProjectEndpointHelpers.ProjectClosed();
         var comment = await db.TaskComments.SingleOrDefaultAsync(x => x.Id == commentId && x.TaskId == taskId, ct); if (comment is null) return Problem("comment-not-found", "No existe el comentario.", 404); if (comment.AuthorUserId != current.UserId) return Problem("comment-forbidden", "Solo la persona autora puede editar este comentario.", 403);
-        try { comment.Edit(request.Content ?? string.Empty, clock); activity.Record(task.ProjectId, task.Id, ActivityType.CommentEdited, new { commentId }); await db.SaveChangesAsync(ct); var author = await db.Users.SingleAsync(x => x.Id == comment.AuthorUserId, ct); return Results.Ok(Response(comment, author)); } catch (ArgumentException) { return Problem("comment-validation", "El comentario debe tener entre 1 y 4000 caracteres.", 400); }
+        try { comment.Edit(request.Content ?? string.Empty, clock); activity.Record(task.ProjectId, task.Id, ActivityType.CommentEdited, new { commentId }); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); var author = await db.Users.SingleAsync(x => x.Id == comment.AuthorUserId, ct); return Results.Ok(Response(comment, author)); } catch (ArgumentException) { return Problem("comment-validation", "El comentario debe tener entre 1 y 4000 caracteres.", 400); }
     }
     private static async Task<IResult> Delete(Guid taskId, Guid commentId, NakamaDbContext db, IActivityRecorder activity, ICurrentUser current, CancellationToken ct)
     {
         var task = await AccessibleTask(taskId, db, current, ct); if (task is null) return Problem("comment-forbidden", "No puedes eliminar comentarios en esta tarea.", 403);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var project = await ProjectEndpointHelpers.FindProjectForUpdateAsync(db, task.ProjectId, ct);
+        if (!await ProjectAccess.CanAccessAsync(db, task.ProjectId, current, ct)) return Problem("comment-forbidden", "No tienes acceso a esta tarea.", 403);
+        if (project is null || ProjectEndpointHelpers.IsClosed(project)) return ProjectEndpointHelpers.ProjectClosed();
         var comment = await db.TaskComments.SingleOrDefaultAsync(x => x.Id == commentId && x.TaskId == taskId, ct); if (comment is null) return Problem("comment-not-found", "No existe el comentario.", 404); if (comment.AuthorUserId != current.UserId && !await CurrentUserAccess.IsActiveAdminAsync(db, current, ct)) return Problem("comment-forbidden", "No puedes eliminar este comentario.", 403);
-        db.TaskComments.Remove(comment); activity.Record(task.ProjectId, task.Id, ActivityType.CommentDeleted, new { commentId }); await db.SaveChangesAsync(ct); return Results.NoContent();
+        db.TaskComments.Remove(comment); activity.Record(task.ProjectId, task.Id, ActivityType.CommentDeleted, new { commentId }); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return Results.NoContent();
     }
     private static TaskCommentResponse Response(TaskComment comment, User author) => new(comment.Id, comment.Content, new(author.Id, author.FullName), comment.CreatedAt, comment.UpdatedAt, comment.IsEdited);
     private static string Encode(DateTimeOffset createdAt, Guid id) => Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new Cursor(createdAt, id))));

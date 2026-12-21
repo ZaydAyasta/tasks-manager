@@ -3,6 +3,7 @@ using Nakama.Api.Modules.Activity.Domain;
 using Nakama.Api.Modules.Identity.Domain;
 using Nakama.Api.Modules.Projects.Domain;
 using Nakama.Api.Modules.Tasks.Domain;
+using Nakama.Api.Modules.Tasks.Infrastructure;
 using Nakama.Api.Modules.Notifications.Domain;
 
 namespace Nakama.Api.BuildingBlocks.Persistence;
@@ -22,6 +23,7 @@ public sealed class NakamaDbContext(DbContextOptions<NakamaDbContext> options) :
     public DbSet<TaskDependency> TaskDependencies => Set<TaskDependency>();
     public DbSet<TaskComment> TaskComments => Set<TaskComment>();
     public DbSet<TaskAttachment> TaskAttachments => Set<TaskAttachment>();
+    internal DbSet<AttachmentCleanup> AttachmentCleanup => Set<AttachmentCleanup>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     internal DbSet<DesktopSubscription> DesktopSubscriptions => Set<DesktopSubscription>();
