@@ -37,9 +37,7 @@ internal static class ChangeProjectStatus
         }
 
         if (targetStatus is ProjectStatus.Completed or ProjectStatus.Cancelled &&
-            await dbContext.Tasks.AnyAsync(task => task.ProjectId == id &&
-                task.Status != Modules.Tasks.Domain.TaskStatus.Completed &&
-                task.Status != Modules.Tasks.Domain.TaskStatus.Cancelled, cancellationToken))
+            await ProjectObligations.OpenTasks(dbContext, id).AnyAsync(cancellationToken))
         {
             return ProjectEndpointHelpers.Problem("project-open-tasks",
                 "Completa o cancela las tareas abiertas antes de cerrar el proyecto.", StatusCodes.Status409Conflict);

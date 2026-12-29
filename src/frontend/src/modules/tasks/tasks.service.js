@@ -1,7 +1,12 @@
 import { api } from '../../app/services/api'
-export const workflowActions = (status, isAdmin) => {
+export const completionRequirementLabels = { Review: 'Revisión', Evidence: 'Evidencia adjunta', ReviewAndEvidence: 'Revisión y evidencia adjunta' }
+export const requiresReview = (requirement = 'Review') => ['Review', 'ReviewAndEvidence'].includes(requirement)
+export const requiresEvidence = requirement => ['Evidence', 'ReviewAndEvidence'].includes(requirement)
+
+export const workflowActions = (status, isAdmin, requirement) => {
   if (status === 'Pending') return [{ id: 'start', label: 'Iniciar' }]
-  if (status === 'InProgress') return [{ id: 'submit-review', label: 'Enviar a revisión' }]
+  if (status === 'InProgress' && requiresReview(requirement)) return [{ id: 'submit-review', label: 'Enviar a revisión' }]
+  if (status === 'InProgress' && isAdmin) return [{ id: 'complete', label: 'Completar' }]
   if (status === 'InReview' && isAdmin) return [{ id: 'request-changes', label: 'Solicitar cambios', secondary: true }, { id: 'complete', label: 'Completar' }]
   return []
 }

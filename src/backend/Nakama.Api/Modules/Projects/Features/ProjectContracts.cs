@@ -2,10 +2,11 @@ using Nakama.Api.Modules.Projects.Domain;
 
 namespace Nakama.Api.Modules.Projects.Features;
 
-public sealed record CreateProjectRequest(string? Name, string? Description, DateOnly? StartDate, DateOnly? EndDate);
+public sealed record CreateProjectRequest(string? Name, string? Description, DateOnly? StartDate, DateOnly? EndDate, Guid? OwnerUserId = null);
 public sealed record UpdateProjectRequest(string? Name, string? Description, DateOnly? StartDate, DateOnly? EndDate, int? Version);
 public sealed record ProjectVersionRequest(int? Version);
 public sealed record AddProjectMemberRequest(Guid? UserId);
+public sealed record TransferProjectLeadershipRequest(Guid? ReplacementUserId, string? Reason, int? Version);
 
 public sealed record ProjectOwnerResponse(Guid Id, string FullName);
 public sealed record ProjectMemberResponse(Guid UserId, string FullName, string Email, string Role, DateTimeOffset JoinedAt);

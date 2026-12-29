@@ -10,7 +10,7 @@ const props = defineProps({
   canAdd: { type: Boolean, default: true },
   submitting: Boolean
 })
-const emit = defineEmits(['add', 'remove'])
+const emit = defineEmits(['add', 'remove', 'transfer'])
 
 const leadership = computed(() => props.members.find(member => member.role === 'Owner'))
 const collaborators = computed(() => props.members.filter(member => member.role !== 'Owner'))
@@ -23,7 +23,13 @@ const collaborators = computed(() => props.members.filter(member => member.role 
     </header>
 
     <section class="project-lead" aria-labelledby="project-lead-title">
-      <h3 id="project-lead-title">Jefatura principal</h3>
+      <div class="team-lead-heading">
+        <h3 id="project-lead-title">Jefatura principal</h3>
+        <div v-if="leadership && canManage && canAdd" class="action-row">
+          <button type="button" class="button secondary" @click="emit('transfer', leadership)">Transferir jefatura</button>
+          <button type="button" class="button danger-button" @click="emit('remove', leadership)">Retirar jefatura del equipo</button>
+        </div>
+      </div>
       <div v-if="leadership" class="team-person">
         <span class="avatar" aria-hidden="true">{{ leadership.fullName.slice(0, 1) }}</span>
         <div class="team-person-info">
@@ -72,6 +78,7 @@ const collaborators = computed(() => props.members.filter(member => member.role 
 .project-team > header { margin-bottom: 16px; }
 .project-team h3 { margin: 0; color: var(--heading); font-size: 1rem; }
 .project-lead { display: grid; gap: 12px; padding: 16px; border-radius: 8px; background: var(--inset); }
+.team-lead-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .project-members { margin-top: 24px; }
 .team-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .team-member { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line); }

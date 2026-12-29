@@ -1,6 +1,10 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
+using Nakama.Api.Modules.Activity.Features;
 using Nakama.Api.Modules.Identity.Features;
+using Nakama.Api.Modules.Notifications;
 using Nakama.Api.Modules.Projects.Features;
 using Nakama.Api.Tests.Identity;
 using Nakama.Api.Modules.Tasks.Features;
@@ -38,6 +42,105 @@ public sealed class ProjectsApiTests(PostgresApiFactory factory)
         var invalidDates = await client.PostAsJsonAsync("/api/projects", new { name = "Portal", startDate = "2026-10-01", endDate = "2026-09-01"});
 
         Assert.Equal(HttpStatusCode.BadRequest, invalidDates.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Assigned_lead_is_visible_and_concurrent_transfers_produce_one_audited_winner()
+    {
+        await factory.ResetDatabaseAsync();
+        using var admin = factory.CreateClient();
+        var actor = (await admin.GetFromJsonAsync<MeResponse>("/api/auth/me"))!;
+        var firstLead = await CreateUserAsync(admin, "first-lead@nakama.test");
+        var replacement = await CreateUserAsync(admin, "replacement@nakama.test");
+        var inactive = await CreateUserAsync(admin, "inactive@nakama.test");
+        (await admin.PostAsync($"/api/users/{inactive.Id}/deactivate", null)).EnsureSuccessStatusCode();
+        var invalid = await admin.PostAsJsonAsync("/api/projects", new { name = "Inactive lead", ownerUserId = inactive.Id });
+        Assert.Equal(HttpStatusCode.Conflict, invalid.StatusCode);
+        var creation = await admin.PostAsJsonAsync("/api/projects", new { name = "Lead selection", ownerUserId = firstLead.Id });
+        Assert.Equal(HttpStatusCode.Created, creation.StatusCode);
+        var project = (await creation.Content.ReadFromJsonAsync<ProjectCreatedResponse>())!;
+        Assert.Equal(firstLead.Id, project.Owner.Id);
+        var route = $"/api/projects/{project.Id}";
+        using var leadClient = await factory.CreateAuthenticatedClientAsync(firstLead.Email, PostgresApiFactory.DefaultPassword);
+        var before = (await leadClient.GetFromJsonAsync<ProjectDetailResponse>(route))!;
+        Assert.Equal(firstLead.Id, before.Owner.Id);
+        Assert.Contains(before.Members, member => member.UserId == actor.Id && member.Role == "Member");
+
+        var request = new { replacementUserId = replacement.Id, reason = "Rotation", version = project.Version };
+        Assert.Equal(HttpStatusCode.Forbidden, (await leadClient.PutAsJsonAsync($"{route}/leadership", request)).StatusCode);
+        var responses = await Task.WhenAll(admin.PutAsJsonAsync($"{route}/leadership", request),
+            admin.PutAsJsonAsync($"{route}/leadership", new { replacementUserId = actor.Id, reason = "Rotation", version = project.Version }));
+        Assert.Single(responses, response => response.StatusCode == HttpStatusCode.NoContent);
+        var conflict = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Conflict);
+        Assert.Contains("project-version-conflict", await conflict.Content.ReadAsStringAsync());
+
+        var after = (await admin.GetFromJsonAsync<ProjectDetailResponse>(route))!;
+        var currentLead = Assert.Single(after.Members, member => member.Role == "Owner");
+        Assert.Equal(after.Owner.Id, currentLead.UserId);
+        Assert.Contains(after.Members, member => member.UserId == firstLead.Id && member.Role == "Member");
+        var history = (await admin.GetFromJsonAsync<ActivityFeedResponse>($"{route}/activity"))!;
+        var change = Assert.Single(history.Items, item => item.ActivityType == "ProjectLeadershipTransferred");
+        Assert.Equal(actor.Id, change.Actor.Id);
+        Assert.Equal(firstLead.Id, change.Metadata!.Value.GetProperty("previousOwnerUserId").GetGuid());
+        Assert.Equal(currentLead.UserId, change.Metadata.Value.GetProperty("ownerUserId").GetGuid());
+        Assert.Equal("Rotation", change.Metadata.Value.GetProperty("reason").GetString());
+    }
+
+    [PostgresFact]
+    public async Task Removing_a_lead_checks_obligations_and_revokes_destinations_after_atomic_replacement()
+    {
+        await factory.ResetDatabaseAsync();
+        using var admin = factory.CreateClient();
+        var actor = (await admin.GetFromJsonAsync<MeResponse>("/api/auth/me"))!;
+        var lead = await CreateUserAsync(admin, "retiring-lead@nakama.test");
+        using var member = await factory.CreateAuthenticatedClientAsync(lead.Email, PostgresApiFactory.DefaultPassword);
+        var projectResponse = await admin.PostAsJsonAsync("/api/projects", new { name = "Withdrawal", ownerUserId = lead.Id });
+        var project = (await projectResponse.Content.ReadFromJsonAsync<ProjectCreatedResponse>())!;
+        var route = $"/api/projects/{project.Id}";
+        var stage = (await (await admin.PostAsJsonAsync($"{route}/stages", new { name = "Build" })).Content.ReadFromJsonAsync<StageResponse>())!;
+        var stageMemberRoute = $"{route}/stages/{stage.Id}/members";
+        (await admin.PostAsJsonAsync(stageMemberRoute, new { userId = lead.Id, role = "Responsible" })).EnsureSuccessStatusCode();
+        var task = (await (await admin.PostAsJsonAsync($"{route}/tasks", new { stageId = stage.Id, title = "Open task", priority = "Medium", assigneeIds = new[] { lead.Id } })).Content.ReadFromJsonAsync<TaskResponse>())!;
+        var taskRoute = $"/api/tasks/{task.Id}";
+        using var multipart = new MultipartFormDataContent();
+        using var evidence = new ByteArrayContent(Encoding.UTF8.GetBytes("Evidence"));
+        evidence.Headers.ContentType = new MediaTypeHeaderValue("text/plain");
+        multipart.Add(evidence, "file", "evidence.txt");
+        var fileResponse = await member.PostAsync($"{taskRoute}/attachments", multipart);
+        Assert.Equal(HttpStatusCode.Created, fileResponse.StatusCode);
+        var file = (await fileResponse.Content.ReadFromJsonAsync<TaskAttachmentResponse>())!;
+        var download = $"{taskRoute}/attachments/{file.Id}/download";
+        Assert.Equal(HttpStatusCode.OK, (await member.GetAsync(download)).StatusCode);
+
+        var memberRoute = $"{route}/members/{lead.Id}";
+        var impact = (await admin.GetFromJsonAsync<ProjectMemberRemovalImpact>($"{memberRoute}/removal-impact"))!;
+        Assert.Equal(task.Id, Assert.Single(impact.Tasks).Id);
+        Assert.Equal(stage.Id, Assert.Single(impact.Stages).Id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync($"{memberRoute}/removal-impact")).StatusCode);
+        Assert.Equal(task.Id, Assert.Single((await admin.GetFromJsonAsync<List<ProjectTaskObligation>>($"{route}/closure-impact"))!).Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"{route}/complete", new { version = project.Version })).StatusCode);
+        var replacement = new { replacementUserId = actor.Id, reason = "Departure", version = project.Version };
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"{memberRoute}/replace-and-remove", replacement)).StatusCode);
+        Assert.Equal(lead.Id, (await admin.GetFromJsonAsync<ProjectDetailResponse>(route))!.Owner.Id);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync($"{taskRoute}/cancel", new { version = task.Version })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"{stageMemberRoute}/{lead.Id}")).StatusCode);
+        var feed = (await member.GetFromJsonAsync<NotificationFeedResponse>("/api/me/notifications"))!;
+        var prior = Assert.Single(feed.Items, item => item.Type == "TaskAssigned");
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.DeleteAsync(memberRoute)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync($"{memberRoute}/replace-and-remove", replacement)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(route)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(taskRoute)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync(download)).StatusCode);
+        Assert.Empty((await member.GetFromJsonAsync<NotificationFeedResponse>("/api/me/notifications"))!.Items);
+        Assert.Equal(HttpStatusCode.NotFound, (await member.PostAsync($"/api/me/notifications/{prior.Id}/read", null)).StatusCode);
+        var remaining = (await admin.GetFromJsonAsync<ProjectDetailResponse>(route))!;
+        Assert.Equal(actor.Id, remaining.Owner.Id);
+        Assert.Single(remaining.Members);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync($"{route}/complete", new { version = remaining.Version })).StatusCode);
+        var history = (await admin.GetFromJsonAsync<ActivityFeedResponse>($"{route}/activity"))!;
+        Assert.Contains(history.Items, item => item.ActivityType == "ProjectMemberRemoved");
+        Assert.Contains(history.Items, item => item.ActivityType == "ProjectCompleted");
     }
 
     [PostgresFact]

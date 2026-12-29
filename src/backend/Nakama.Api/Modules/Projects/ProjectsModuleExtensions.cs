@@ -18,6 +18,8 @@ public static class ProjectsModuleExtensions
         Features.AddProjectMember.MapEndpoint(group);
         Features.ListProjectMembers.MapEndpoint(group);
         Features.RemoveProjectMember.MapEndpoint(group);
+        Features.TransferProjectLeadership.MapEndpoint(group);
+        Features.ProjectObligations.MapEndpoints(group);
         Features.ListUserProjects.MapEndpoint(app);
         Features.StagesEndpoints.MapEndpoints(group);
 

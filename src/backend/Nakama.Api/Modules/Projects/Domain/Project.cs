@@ -65,6 +65,8 @@ public sealed class Project
     public void Complete(IClock clock) => ChangeStatus(ProjectStatus.Completed, clock);
     public void Cancel(IClock clock) => ChangeStatus(ProjectStatus.Cancelled, clock);
 
+    internal void LeadershipChanged(IClock clock) => Touch(clock);
+
     private void ChangeStatus(ProjectStatus nextStatus, IClock clock)
     {
         ArgumentNullException.ThrowIfNull(clock);

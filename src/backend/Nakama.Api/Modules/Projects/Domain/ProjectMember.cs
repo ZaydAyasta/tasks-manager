@@ -23,6 +23,10 @@ public sealed class ProjectMember
     public ProjectRole Role { get; private set; }
     public DateTimeOffset JoinedAt { get; private set; }
 
+    internal void BecomeOwner() => Role = ProjectRole.Owner;
+
+    internal void BecomeMember() => Role = ProjectRole.Member;
+
     public static ProjectMember Create(Guid projectId, Guid userId, ProjectRole role, IClock clock)
     {
         ArgumentNullException.ThrowIfNull(clock);

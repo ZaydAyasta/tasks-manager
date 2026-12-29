@@ -42,6 +42,22 @@ Ejecute este checklist después del despliegue, migraciones y backup verificado.
 28. Compruebe `GET /health/live` y `GET /health/ready`.
 29. Compruebe las restricciones de permisos indicadas abajo.
 
+## Gestión de proyectos F1
+
+Use sesiones separadas de Ana y Diego con las cuentas sintéticas del piloto. Cree un proyecto exclusivo para este recorrido.
+
+| Bloque | Pasos y resultado esperado |
+| --- | --- |
+| Jefatura y Equipo | Como Ana, abra **Proyectos → Nuevo proyecto**. Compruebe que puede elegirse a sí misma y designe a otra persona activa. La portada muestra la jefatura elegida. Desde **Equipo**, agregue a Diego. Transfiera la jefatura a Diego con un motivo y verifique en **Historial** la autora, la jefatura anterior, el reemplazo y el motivo. |
+| Tarea con revisión y evidencia | Cree una etapa y una tarea asignada a Diego. Compruebe que **Requiere revisión o evidencia** aparece marcada y elija **Revisión y evidencia adjunta**. Como Diego, entre desde **Mis proyectos → Tablero de tareas**, inicie la tarea y confirme que falta un archivo. Adjunte un archivo permitido y envíe a revisión. Como Ana, solicite cambios. Como Diego, reenvíe. Como Ana, complete la tarea. |
+| Cierre directo | Cree otra tarea y desmarque **Requiere revisión o evidencia**. Iníciela y complétela como Ana. Con una cuenta de colaborador asignado, compruebe que la API de completar devuelve `403`. |
+| Retiro y cierre | Antes de resolver la tarea de Diego, asígnelo también a una etapa. En **Equipo**, intente retirarlo y compruebe que aparecen enlaces a la tarea y la etapa. Intente completar el proyecto con la tarea abierta. Resuelva las obligaciones, retire a Diego seleccionando un reemplazo si sigue como jefe y complete el proyecto. |
+| Revocación | Antes del retiro, abra en la sesión de Diego la notificación de asignación y descargue el adjunto. Tras el retiro, compruebe que el proyecto desaparece de **Mis proyectos** y que las notificaciones del proyecto dejan de mostrarse. Las direcciones guardadas del proyecto, la tarea y la descarga devuelven `403`. |
+
+Compruebe por separado en las pruebas PostgreSQL que dos transferencias con la misma versión dejan una sola jefatura y una sola entrada de transferencia. El intento rechazado recibe `409` y la interfaz pide abrir de nuevo el diálogo con los datos actualizados.
+
+Queda por definir qué roles futuros podrán transferir, aprobar tareas y autorizar excepciones, así como la consulta de proyectos archivados y las obligaciones de módulos como Compras y Almacén. En F1, administración aplica las reglas de cierre a las tareas del proyecto. La evidencia se cumple con un adjunto en la tarea y las instrucciones indican qué archivo se espera.
+
 ## Smoke test de seguridad
 
 Con una cuenta de prueba, confirme en Production que el login crea la cookie `nakama.access-token` con `HttpOnly`, `Secure` y `SameSite=None`, y que el cuerpo de la respuesta no contiene un access token. Use la SPA para crear el proyecto de prueba y confirme que la mutación normal funciona; una repetición autenticada sin `X-Nakama-Csrf` debe devolver `403`.

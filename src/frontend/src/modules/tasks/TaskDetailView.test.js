@@ -7,7 +7,7 @@ const { auth, tasks, comments, attachments, projects } = vi.hoisted(() => ({
   projects: { get: vi.fn(), members: vi.fn(), stages: vi.fn(), tasks: vi.fn() }
 }))
 vi.mock('../../app/stores/auth.store', () => ({ useAuthStore: () => auth }))
-vi.mock('./tasks.service', () => ({ tasksService: tasks, workflowActions: (status, admin) => status === 'Pending' ? [{ id: 'start', label: 'Iniciar' }] : [] }))
+vi.mock('./tasks.service', async importOriginal => ({ ...await importOriginal(), tasksService: tasks }))
 vi.mock('./comments.service', () => ({ commentsService: comments }))
 vi.mock('./attachments.service', () => ({ attachmentsService: attachments }))
 vi.mock('../projects/projects.service', () => ({ projectsService: projects }))
@@ -35,7 +35,8 @@ it('unassigned collaborator can comment but has no workflow, checklist, blocker 
 it('administrator can create dependency with current version and cancel task', async () => {
   auth.isAdmin = true
   const view = render(); await flushPromises()
-  await view.get('section:nth-child(4) select').setValue('prerequisite')
+  const dependencies = view.findAll('.detail-section').find(section => section.get('h2').text() === 'Dependencias')
+  await dependencies.get('select').setValue('prerequisite')
   await button(view, 'Agregar dependencia').trigger('submit'); await flushPromises()
   expect(tasks.addDependency).toHaveBeenCalledWith('task', 'prerequisite', 7)
   await button(view, 'Cancelar tarea').trigger('click'); await flushPromises()
@@ -71,4 +72,40 @@ it('closed project remains readable and hides comment and attachment mutations',
   expect(button(view, 'Comentar')).toBeUndefined()
   expect(button(view, 'Subir archivo')).toBeUndefined()
   expect(button(view, 'Iniciar')).toBeUndefined()
+})
+
+it('explains missing evidence and enables review when the assigned collaborator has uploaded evidence', async () => {
+  const task = await tasks.get()
+  tasks.get.mockResolvedValue({ ...task, status: 'InProgress', completionRequirement: 'ReviewAndEvidence', completionInstructions: 'Adjunta el informe', assignees: [{ id: 'member' }] })
+  const withoutEvidence = render(); await flushPromises()
+  expect(withoutEvidence.text()).toContain('Falta adjuntar al menos un archivo de evidencia.')
+  expect(withoutEvidence.text()).toContain('Adjunta el informe')
+  expect(button(withoutEvidence, 'Enviar a revisión').attributes('disabled')).toBeDefined()
+  withoutEvidence.unmount()
+
+  attachments.list.mockResolvedValue([{ id: 'file', fileName: 'informe.txt', sizeBytes: 100, uploadedBy: { id: 'member', fullName: 'Diego' } }])
+  const withEvidence = render(); await flushPromises()
+  await button(withEvidence, 'Enviar a revisión').trigger('click')
+  expect(tasks.workflow).toHaveBeenCalledWith('task', 'submit-review', 7)
+})
+
+it('shows direct completion for administration when review is optional', async () => {
+  auth.isAdmin = true
+  const task = await tasks.get()
+  tasks.get.mockResolvedValue({ ...task, status: 'InProgress', completionRequirement: 'None' })
+  const view = render(); await flushPromises()
+  expect(button(view, 'Enviar a revisión')).toBeUndefined()
+  await button(view, 'Completar').trigger('click')
+  expect(tasks.workflow).toHaveBeenCalledWith('task', 'complete', 7)
+})
+
+it('hides a previously displayed task when reloading after membership is revoked', async () => {
+  const view = render(); await flushPromises()
+  expect(view.text()).toContain('Review evidence')
+  tasks.get.mockRejectedValue({ status: 403, message: 'Forbidden' })
+  comments.create.mockRejectedValue({ status: 403, message: 'Forbidden' })
+  await view.get('textarea[aria-label="Nuevo comentario"]').setValue('Update')
+  await view.get('.comment-form').trigger('submit'); await flushPromises()
+  expect(view.text()).toContain('Ya no tienes permiso para ver esta tarea.')
+  expect(view.text()).not.toContain('Review evidence')
 })

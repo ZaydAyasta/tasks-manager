@@ -49,7 +49,13 @@ onMounted(load)
               movió <strong>«{{ event.movedStage.stageName }}»</strong>
               de la posición {{ event.movedStage.previousPosition }} a la {{ event.movedStage.newPosition }}<template v-if="event.movedStage.previousOccupantName">, antes ocupada por <strong>«{{ event.movedStage.previousOccupantName }}»</strong></template>.
             </template>
+            <template v-else-if="event.activityType === 'ProjectLeadershipTransferred'">
+              transfirió la jefatura de <strong>{{ event.metadata?.previousOwnerName }}</strong> a <strong>{{ event.metadata?.ownerName }}</strong>.
+              <p class="muted">Motivo: {{ event.metadata?.reason }}</p>
+            </template>
             <template v-else>{{ ' ' + (activityLabels[event.activityType] || 'actualizó el proyecto') }}</template>
+            <span v-if="event.activityType === 'ProjectCreated' && event.metadata?.ownerName"> · Jefatura: {{ event.metadata.ownerName }}</span>
+            <span v-if="event.activityType === 'ProjectMemberRemoved' && event.metadata?.memberName"> · {{ event.metadata.memberName }}</span>
             <span v-if="event.taskId"> &middot; <RouterLink :to="`/tasks/${event.taskId}`">{{ event.metadata?.taskTitle || event.metadata?.Title || 'Ver tarea' }}</RouterLink></span>
             <span v-else-if="event.metadata?.stageName"> &middot; {{ event.metadata.stageName }}</span>
             <p v-for="stage in event.displacedStages" :key="stage.stageId" class="muted">

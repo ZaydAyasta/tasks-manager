@@ -14,15 +14,15 @@ using Nakama.Api.Modules.Projects.Features;
 
 namespace Nakama.Api.Modules.Tasks.Features;
 
-public sealed record CreateTaskRequest(Guid? StageId, string? Title, string? Description, string? Priority, DateTimeOffset? DueDate, IReadOnlyList<Guid>? AssigneeIds);
-public sealed record UpdateTaskRequest(string? Title, string? Description, string? Priority, DateTimeOffset? DueDate, long? Version);
+public sealed record CreateTaskRequest(Guid? StageId, string? Title, string? Description, string? Priority, DateTimeOffset? DueDate, IReadOnlyList<Guid>? AssigneeIds, string? CompletionRequirement = null, string? CompletionInstructions = null);
+public sealed record UpdateTaskRequest(string? Title, string? Description, string? Priority, DateTimeOffset? DueDate, long? Version, string? CompletionRequirement = null, string? CompletionInstructions = null);
 public sealed record MoveTaskRequest(Guid? StageId, long? Version);
 public sealed record VersionRequest(long? Version);
 public sealed record AddAssigneeRequest(Guid? UserId, long? Version);
 public sealed record AssigneeResponse(Guid Id, string FullName, string Email);
 public sealed record SubtaskProgressResponse(int Completed, int Total);
 public sealed record DependencyProgressResponse(int Satisfied, int Total);
-public sealed record TaskResponse(Guid Id, Guid ProjectId, Guid StageId, string Title, string? Description, string Status, string Priority, DateTimeOffset? DueDate, IReadOnlyList<AssigneeResponse> Assignees, long Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? CompletedAt, SubtaskProgressResponse SubtaskProgress, DependencyProgressResponse DependencyProgress, bool DependenciesSatisfied, int PendingDependencyCount);
+public sealed record TaskResponse(Guid Id, Guid ProjectId, Guid StageId, string Title, string? Description, string Status, string Priority, DateTimeOffset? DueDate, IReadOnlyList<AssigneeResponse> Assignees, long Version, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? CompletedAt, SubtaskProgressResponse SubtaskProgress, DependencyProgressResponse DependencyProgress, bool DependenciesSatisfied, int PendingDependencyCount, string CompletionRequirement, string? CompletionInstructions);
 
 internal static class TasksEndpoints
 {
@@ -65,6 +65,8 @@ internal static class TasksEndpoints
         if (!creator.IsActive) return Problem("task-creator-inactive", "El creador está inactivo.", 409);
         if (!await db.ProjectMembers.AnyAsync(x => x.ProjectId == projectId && x.UserId == creatorId, ct)) return Problem("task-creator-not-project-member", "El creador no pertenece al proyecto.", 409);
         if (!Enum.TryParse(request.Priority, false, out TaskPriority priority) || !Enum.IsDefined(priority)) return Problem("task-validation", "Priority es obligatoria y válida.", 400);
+        if (!TryReadRequirement(request.CompletionRequirement, TaskCompletionRequirement.Review, out var requirement))
+            return Problem("task-validation", "Selecciona un requisito de cierre válido.", 400);
         var assigneeIds = request.AssigneeIds ?? [];
         if (assigneeIds.Distinct().Count() != assigneeIds.Count) return Problem("task-validation", "AssigneeIds no puede contener duplicados.", 400);
         var assignees = await db.Users.Where(x => assigneeIds.Contains(x.Id)).ToListAsync(ct);
@@ -74,9 +76,10 @@ internal static class TasksEndpoints
         try
         {
             var task = WorkTask.Create(projectId, stageId, request.Title ?? "", request.Description, priority, request.DueDate, creatorId, clock);
+            task.SetCompletionRequirement(requirement, request.CompletionInstructions);
             db.Tasks.Add(task);
             db.TaskAssignees.AddRange(assigneeIds.Select(userId => TaskAssignee.Create(task.Id, userId, clock)));
-            activities.Record(projectId, task.Id, ActivityType.TaskCreated, new { task.Title, stageId });
+            activities.Record(projectId, task.Id, ActivityType.TaskCreated, new { task.Title, stageId, completionRequirement = requirement.ToString() });
             await notifications.WriteAsync(assigneeIds, creatorId, NotificationType.TaskAssigned,
                 task.ProjectId, task.Id, new { taskTitle = task.Title }, ct);
             await db.SaveChangesAsync(ct);
@@ -124,8 +127,21 @@ internal static class TasksEndpoints
         if (project is null || IsClosed(project)) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
         if (request.Version is not > 0 || request.Version != task.Version) return Problem("task-version-conflict", "La tarea fue modificada.", 409);
         if (!Enum.TryParse(request.Priority, false, out TaskPriority priority) || !Enum.IsDefined(priority)) return Problem("task-validation", "Priority inválida.", 400);
-        try { task.UpdateDetails(request.Title ?? "", request.Description, priority, request.DueDate, clock); activities.Record(task.ProjectId, task.Id, ActivityType.TaskUpdated); db.Entry(task).Property(x => x.Version).OriginalValue = request.Version.Value; await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return Results.NoContent(); }
+        if (!TryReadRequirement(request.CompletionRequirement, task.CompletionRequirement, out var requirement))
+            return Problem("task-validation", "Selecciona un requisito de cierre válido.", 400);
+        try
+        {
+            if (request.CompletionRequirement is not null)
+                task.SetCompletionRequirement(requirement, request.CompletionInstructions);
+            task.UpdateDetails(request.Title ?? "", request.Description, priority, request.DueDate, clock);
+            activities.Record(task.ProjectId, task.Id, ActivityType.TaskUpdated, new { completionRequirement = requirement.ToString() });
+            db.Entry(task).Property(x => x.Version).OriginalValue = request.Version.Value;
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return Results.NoContent();
+        }
         catch (ArgumentException exception) { return Problem("task-validation", "Datos inválidos.", 400, exception.Message); }
+        catch (InvalidOperationException exception) { return Problem("task-requirements-read-only", exception.Message, 409); }
         catch (DbUpdateConcurrencyException) { return Problem("task-version-conflict", "La tarea fue modificada.", 409); }
     }
 
@@ -190,8 +206,17 @@ internal static class TasksEndpoints
         if (!await TaskAccess.CanWorkAsync(db, task, currentUser, ct)) return Problem("task-assignment-required", "Debes estar asignado a esta tarea para cambiar su estado.", 403);
         if (project is null || IsClosed(project)) return Problem("task-project-closed", "El proyecto está cerrado.", 409);
         if (request.Version is not > 0 || request.Version != task.Version) return Problem("task-version-conflict", "La tarea fue modificada.", 409);
+        // Attachment mutations and project membership updates take the same project lock.
+        await db.Entry(task).ReloadAsync(ct);
+        if (request.Version != task.Version) return Problem("task-version-conflict", "La tarea fue modificada.", 409);
         var hasUnsatisfiedDependencies = await HasUnsatisfiedDependenciesAsync(id, db, ct);
         if ((operation is 1 or 2 or 4) && hasUnsatisfiedDependencies) return Problem("task-dependencies-not-satisfied", "Las dependencias no están satisfechas.", 409);
+        if (operation == 4 && task.RequiresReview && task.Status == DomainTaskStatus.InProgress)
+            return Problem("task-review-required", "Envía la tarea a revisión antes de completarla.", 409);
+        if ((operation == 2 && task.RequiresReview && task.Status == DomainTaskStatus.InProgress ||
+            operation == 4 && task.Status is DomainTaskStatus.InProgress or DomainTaskStatus.InReview) && task.RequiresEvidence &&
+            !await db.TaskAttachments.AnyAsync(attachment => attachment.TaskId == id, ct))
+            return Problem("task-evidence-required", "Sube al menos un archivo de evidencia antes de continuar.", 409);
         try
         {
             if (operation == 1) task.Start(clock); if (operation == 2) task.SubmitForReview(clock); if (operation == 3) task.RequestChanges(clock); if (operation == 4) task.Complete(clock); if (operation == 5) task.Cancel(clock);
@@ -202,6 +227,7 @@ internal static class TasksEndpoints
                 var recipients = operation == 2
                     ? await db.ProjectMembers.Where(x => x.ProjectId == task.ProjectId && x.Role == ProjectRole.Owner).Select(x => x.UserId).ToListAsync(ct)
                     : await db.TaskAssignees.Where(x => x.TaskId == task.Id).Select(x => x.UserId).ToListAsync(ct);
+                if (operation == 2 && !recipients.Contains(task.CreatedByUserId)) recipients.Add(task.CreatedByUserId);
                 var type = operation == 2 ? NotificationType.TaskSubmittedForReview : operation == 3 ? NotificationType.TaskChangesRequested : NotificationType.TaskCompleted;
                 await notifications.WriteAsync(recipients, currentUser.UserId, type, task.ProjectId, task.Id, new { taskTitle = task.Title }, ct);
             }
@@ -212,6 +238,12 @@ internal static class TasksEndpoints
     }
 
     private static Task<bool> HasUnsatisfiedDependenciesAsync(Guid taskId, NakamaDbContext db, CancellationToken ct) => db.TaskDependencies.Join(db.Tasks, dependency => dependency.DependsOnTaskId, prerequisite => prerequisite.Id, (dependency, prerequisite) => new { dependency, prerequisite }).AnyAsync(x => x.dependency.TaskId == taskId && x.prerequisite.Status != DomainTaskStatus.Completed, ct);
+
+    private static bool TryReadRequirement(string? value, TaskCompletionRequirement fallback, out TaskCompletionRequirement requirement)
+    {
+        requirement = fallback;
+        return value is null || (Enum.TryParse(value, out requirement) && Enum.GetName(requirement) == value);
+    }
 
     private static async Task<IReadOnlyList<TaskResponse>> Responses(IReadOnlyList<WorkTask> tasks, NakamaDbContext db, CancellationToken ct)
     {
@@ -234,7 +266,7 @@ internal static class TasksEndpoints
             var subtasks = subtaskProgress.TryGetValue(task.Id, out var subtask) ? new SubtaskProgressResponse(subtask.Completed, subtask.Total) : new SubtaskProgressResponse(0, 0);
             var dependencies = dependencyProgress.TryGetValue(task.Id, out var dependency) ? new DependencyProgressResponse(dependency.Satisfied, dependency.Total) : new DependencyProgressResponse(0, 0);
             var pendingDependencyCount = dependencies.Total - dependencies.Satisfied;
-            return new TaskResponse(task.Id, task.ProjectId, task.StageId, task.Title, task.Description, task.Status.ToString(), task.Priority.ToString(), task.DueDate, assignees.Where(x => x.TaskId == task.Id).Select(x => x.Assignee).ToList(), task.Version, task.CreatedAt, task.UpdatedAt, task.CompletedAt, subtasks, dependencies, pendingDependencyCount == 0, pendingDependencyCount);
+            return new TaskResponse(task.Id, task.ProjectId, task.StageId, task.Title, task.Description, task.Status.ToString(), task.Priority.ToString(), task.DueDate, assignees.Where(x => x.TaskId == task.Id).Select(x => x.Assignee).ToList(), task.Version, task.CreatedAt, task.UpdatedAt, task.CompletedAt, subtasks, dependencies, pendingDependencyCount == 0, pendingDependencyCount, task.CompletionRequirement.ToString(), task.CompletionInstructions);
         }).ToList();
     }
 

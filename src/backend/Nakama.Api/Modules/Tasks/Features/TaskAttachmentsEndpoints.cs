@@ -113,6 +113,10 @@ internal static class TaskAttachmentsEndpoints
         if (!await ProjectAccess.CanAccessAsync(db, task.ProjectId, current, ct)) return Problem("attachment-forbidden", "No tienes acceso a esta tarea.", 403);
         if (project is null || ProjectEndpointHelpers.IsClosed(project)) return ProjectEndpointHelpers.ProjectClosed();
         var attachment = await db.TaskAttachments.SingleOrDefaultAsync(x => x.Id == attachmentId && x.TaskId == taskId, ct); if (attachment is null) return Problem("attachment-not-found", "No existe el archivo.", 404); if (attachment.UploadedByUserId != current.UserId && !await CurrentUserAccess.IsActiveAdminAsync(db, current, ct)) return Problem("attachment-forbidden", "No puedes eliminar este archivo.", 403);
+        await db.Entry(task).ReloadAsync(ct);
+        if (task.Status == Domain.TaskStatus.Completed && task.RequiresEvidence &&
+            !await db.TaskAttachments.AnyAsync(item => item.TaskId == taskId && item.Id != attachmentId, ct))
+            return Problem("task-evidence-required", "La tarea completada debe conservar al menos un archivo de evidencia.", 409);
         db.AttachmentCleanup.Add(new AttachmentCleanup(attachment.StoredFileName, clock.UtcNow));
         db.TaskAttachments.Remove(attachment);
         activity.Record(task.ProjectId, task.Id, ActivityType.AttachmentDeleted, new { attachmentId, fileName = attachment.OriginalFileName });

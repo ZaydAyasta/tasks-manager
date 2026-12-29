@@ -15,14 +15,17 @@ internal static class CreateProject
     private static async Task<IResult> HandleAsync(CreateProjectRequest request, NakamaDbContext dbContext, IClock clock, IActivityRecorder activities, ICurrentUser currentUser, CancellationToken cancellationToken)
     {
         var creatorId = currentUser.UserId;
+        var ownerId = request.OwnerUserId ?? creatorId;
+        if (ownerId == Guid.Empty) return ProjectEndpointHelpers.Validation("Selecciona un responsable activo.");
 
-        var creator = await ProjectEndpointHelpers.FindUserAsync(dbContext, creatorId, cancellationToken);
-        if (creator is null)
+        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var owner = await ProjectEndpointHelpers.FindUserForAssignmentAsync(dbContext, ownerId, cancellationToken);
+        if (owner is null)
         {
-            return ProjectEndpointHelpers.UserNotFound(creatorId);
+            return ProjectEndpointHelpers.UserNotFound(ownerId);
         }
 
-        if (!creator.IsActive)
+        if (!owner.IsActive)
         {
             return ProjectEndpointHelpers.UserInactive();
         }
@@ -38,13 +41,16 @@ internal static class CreateProject
         }
 
         dbContext.Projects.Add(project);
-        dbContext.ProjectMembers.Add(ProjectMember.Create(project.Id, creatorId, ProjectRole.Owner, clock));
-        activities.Record(project.Id, null, ActivityType.ProjectCreated, new { project.Name });
+        dbContext.ProjectMembers.Add(ProjectMember.Create(project.Id, ownerId, ProjectRole.Owner, clock));
+        if (creatorId != ownerId)
+            dbContext.ProjectMembers.Add(ProjectMember.Create(project.Id, creatorId, ProjectRole.Member, clock));
+        activities.Record(project.Id, null, ActivityType.ProjectCreated, new { project.Name, ownerUserId = ownerId, ownerName = owner.FullName });
         await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
 
         var response = new ProjectCreatedResponse(
             project.Id, project.Name, project.Description, project.Status.ToString(), project.StartDate, project.EndDate,
-            new ProjectOwnerResponse(creator.Id, creator.FullName), project.CreatedAt, project.Version);
+            new ProjectOwnerResponse(owner.Id, owner.FullName), project.CreatedAt, project.Version);
 
         return Results.Created($"/api/projects/{project.Id}", response);
     }

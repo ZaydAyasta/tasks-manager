@@ -1,6 +1,13 @@
 export const canManage = auth => Boolean(auth?.isAdmin)
 export const projectPayload = form => ({ name: form.name.trim(), description: form.description?.trim() || null, startDate: form.startDate || null, endDate: form.endDate || null })
-export const taskPayload = (form, version) => ({ title: form.title.trim(), description: form.description?.trim() || null, priority: form.priority, dueDate: form.dueDate ? new Date(`${form.dueDate}T12:00:00`).toISOString() : null, version })
+export const taskPayload = (form, version) => ({
+  title: form.title.trim(), description: form.description?.trim() || null, priority: form.priority,
+  dueDate: form.dueDate ? new Date(`${form.dueDate}T12:00:00`).toISOString() : null, version,
+  ...(form.completionRequirement === undefined ? {} : {
+    completionRequirement: form.completionRequirement,
+    completionInstructions: form.completionInstructions?.trim() || null
+  })
+})
 export const availableMembers = (users, members) => users.filter(user => user.isActive && !members.some(member => member.userId === user.id))
 export const adminErrorMessage = error => {
   const type = error?.problem?.type?.split('/').pop()

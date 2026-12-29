@@ -410,6 +410,11 @@ namespace Nakama.Api.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_project_members_project_user");
 
+                    b.HasIndex(new[] { "ProjectId" }, "OneProjectOwner")
+                        .IsUnique()
+                        .HasDatabaseName("ux_project_members_one_owner")
+                        .HasFilter("role = 'Owner'");
+
                     b.ToTable("project_members", null, t =>
                         {
                             t.HasCheckConstraint("ck_project_members_role", "role IN ('Owner', 'Member')");
@@ -814,6 +819,19 @@ namespace Nakama.Api.Migrations
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("completed_at");
+
+                    b.Property<string>("CompletionInstructions")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("completion_instructions");
+
+                    b.Property<string>("CompletionRequirement")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Review")
+                        .HasColumnName("completion_requirement");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")

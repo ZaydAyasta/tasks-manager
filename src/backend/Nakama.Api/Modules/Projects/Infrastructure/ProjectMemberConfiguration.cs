@@ -21,6 +21,8 @@ public sealed class ProjectMemberConfiguration : IEntityTypeConfiguration<Projec
         builder.Property(member => member.JoinedAt).HasColumnName("joined_at").HasColumnType("timestamp with time zone").IsRequired();
 
         builder.HasIndex(member => member.ProjectId).HasDatabaseName("ix_project_members_project_id");
+        builder.HasIndex(member => member.ProjectId, "OneProjectOwner").IsUnique()
+            .HasFilter("role = 'Owner'").HasDatabaseName("ux_project_members_one_owner");
         builder.HasIndex(member => member.UserId).HasDatabaseName("ix_project_members_user_id");
         builder.HasIndex(member => new { member.ProjectId, member.UserId }).IsUnique().HasDatabaseName("ux_project_members_project_user");
         builder.HasOne<Project>().WithMany().HasForeignKey(member => member.ProjectId).OnDelete(DeleteBehavior.Cascade);

@@ -1,11 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '../../app/stores/auth.store'
-import { tasksService, workflowActions } from './tasks.service'
+import { completionRequirementLabels, requiresEvidence, requiresReview, tasksService, workflowActions } from './tasks.service'
 import { commentsService } from './comments.service'
 import { attachmentsService } from './attachments.service'
 import { projectsService } from '../projects/projects.service'
-import { taskPayload, runAdminMutation } from '../../app/services/admin-ui'
+import { adminErrorMessage, taskPayload } from '../../app/services/admin-ui'
 import { activityLabels, appendUnique, blockerLabels } from '../../shared/presentation'
 import AsyncState from '../../shared/components/AsyncState.vue'
 import Badges from '../../shared/components/Badges.vue'
@@ -53,10 +53,15 @@ const terminal = computed(() => ['Completed', 'Cancelled'].includes(task.value?.
 const activeBlockers = computed(() => blockers.value.filter(item => !item.isResolved))
 const availableAssigneeMembers = computed(() => members.value.map(member => ({ ...member, id: member.userId, isActive: true })))
 const activeStages = computed(() => stages.value.filter(stage => stage.isActive && stage.id !== task.value?.stageId))
-const actions = computed(() => canWork.value ? workflowActions(task.value?.status, canManage.value) : [])
+const requirement = computed(() => task.value?.completionRequirement || 'Review')
+const needsEvidence = computed(() => requiresEvidence(requirement.value))
+const missingEvidence = computed(() => needsEvidence.value && !attachments.value.length)
+const actions = computed(() => canWork.value ? workflowActions(task.value?.status, canManage.value, requirement.value) : [])
 const availableDependencies = computed(() => projectTasks.value.filter(item => item.id !== task.value?.id && !dependencies.value.some(dependency => dependency.dependsOnTask.id === item.id)))
 const canDeleteComment = comment => !projectClosed.value && (comment.author.id === auth.user?.id || canManage.value)
-const canDeleteAttachment = attachment => !projectClosed.value && (attachment.uploadedBy.id === auth.user?.id || canManage.value)
+const canDeleteAttachment = attachment => !projectClosed.value &&
+  !(task.value?.status === 'Completed' && needsEvidence.value && attachments.value.length === 1) &&
+  (attachment.uploadedBy.id === auth.user?.id || canManage.value)
 const formatFileSize = bytes => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 
 async function load() {
@@ -80,13 +85,27 @@ async function load() {
       projectsService.members(task.value.projectId), projectsService.stages(task.value.projectId)
     ])
     if (canWork.value) projectTasks.value = await projectsService.tasks(task.value.projectId)
-  } catch (cause) { if (requestedTaskId === props.taskId) error.value = cause.message }
+  } catch (cause) {
+    if (requestedTaskId !== props.taskId) return
+    if (cause.status === 403) {
+      task.value = null
+      error.value = 'Ya no tienes permiso para ver esta tarea.'
+    } else {
+      error.value = cause.message
+    }
+  }
   finally { if (requestedTaskId === props.taskId) loading.value = false }
 }
 async function run(operation) {
   if (busy.value) return
   busy.value = true; error.value = ''
-  try { await runAdminMutation(operation, load, value => { error.value = value }) }
+  try {
+    await operation()
+    await load()
+  } catch (cause) {
+    error.value = adminErrorMessage(cause)
+    if ([403, 409].includes(cause.status)) await load()
+  }
   finally { busy.value = false }
 }
 async function loadMore(kind) {
@@ -147,7 +166,7 @@ watch(() => props.taskId, () => {
         <div><RouterLink :to="`/projects/${task.projectId}`" class="back-link">Volver al tablero</RouterLink><h1>{{ task.title }}</h1><div class="inline-badges"><Badges :value="task.status" /><Badges :value="task.priority" type="priority" /></div></div>
         <div class="action-row">
           <button v-if="canManage" class="button secondary" :disabled="busy" @click="editModal = true">Editar</button>
-          <button v-for="action in actions" :key="action.id" :class="['button', action.secondary ? 'secondary' : 'primary']" :disabled="busy" @click="run(() => tasksService.workflow(task.id, action.id, task.version))">{{ action.label }}</button>
+          <button v-for="action in actions" :key="action.id" :class="['button', action.secondary ? 'secondary' : 'primary']" :disabled="busy || (missingEvidence && ['submit-review', 'complete'].includes(action.id))" @click="run(() => tasksService.workflow(task.id, action.id, task.version))">{{ action.label }}</button>
           <button v-if="canManage && !terminal" class="danger-button" :disabled="busy" @click="cancel">Cancelar tarea</button>
         </div>
       </header>
@@ -156,6 +175,16 @@ watch(() => props.taskId, () => {
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <p v-if="busy && !uploading" class="muted" role="status">Guardando cambios...</p>
       <div class="detail-grid">
+        <section class="detail-section">
+          <header><h2>Requisitos de cierre</h2></header>
+          <p v-if="requirement === 'None'">Cierre directo disponible para administración después de iniciar la tarea.</p>
+          <p v-else><strong>{{ completionRequirementLabels[requirement] }}</strong></p>
+          <p v-if="task.completionInstructions">{{ task.completionInstructions }}</p>
+          <ul v-if="!terminal && requirement !== 'None'">
+            <li v-if="requiresReview(requirement)">{{ task.status === 'InReview' ? 'Pendiente de aprobación por administración.' : 'Envía la tarea a revisión cuando termines el trabajo.' }}</li>
+            <li v-if="needsEvidence">{{ missingEvidence ? 'Falta adjuntar al menos un archivo de evidencia.' : 'Evidencia adjunta.' }}</li>
+          </ul>
+        </section>
         <section v-if="canManage" class="detail-section">
           <header><h2>Administración</h2></header>
           <label class="move-select">Mover a etapa<select v-model="moveStageId"><option value="">Selecciona una etapa</option><option v-for="stage in activeStages" :key="stage.id" :value="stage.id">{{ stage.name }}</option></select></label>
