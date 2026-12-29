@@ -42,5 +42,6 @@ public enum ActivityType
     CommentDeleted,
     AttachmentAdded,
     AttachmentDeleted,
-    ProjectLeadershipTransferred
+    ProjectLeadershipTransferred,
+    TaskCompletionRequirementsUpdated
 }

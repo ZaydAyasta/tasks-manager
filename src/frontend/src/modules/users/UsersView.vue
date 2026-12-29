@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useAuthStore } from '../../app/stores/auth.store'
 import { apiMessage } from '../../app/services/api'
 import BaseModal from '../../shared/components/BaseModal.vue'
+import PersonBadges from '../../shared/components/PersonBadges.vue'
 import { userAdminService } from './users.service'
 
 const auth = useAuthStore()
@@ -15,6 +16,10 @@ const error = ref('')
 const message = ref('')
 const createOpen = ref(false)
 const resetUser = ref(null)
+const areaUser = ref(null)
+const areaCatalog = ref([])
+const selectedAreas = ref([])
+const areasLoading = ref(false)
 const temporaryPassword = ref('')
 const form = ref({ fullName: '', email: '', role: 'Collaborator', password: '' })
 watch(createOpen, open => { if (!open) form.value = { fullName: '', email: '', role: 'Collaborator', password: '' } })
@@ -49,6 +54,22 @@ async function reset() {
   }, 'Contraseña restablecida y sesiones anteriores revocadas. La persona deberá cambiar la contraseña temporal al entrar.')
 }
 function openReset(user) { temporaryPassword.value = ''; resetUser.value = user }
+async function openAreas(user) {
+  areaUser.value = user
+  selectedAreas.value = [...(user.areas || [])]
+  areasLoading.value = true
+  areaCatalog.value = []
+  error.value = ''
+  try { areaCatalog.value = await userAdminService.areas() }
+  catch (cause) { error.value = apiMessage(cause) }
+  finally { areasLoading.value = false }
+}
+async function saveAreas() {
+  await mutate(async () => {
+    await userAdminService.setAreas(areaUser.value.id, selectedAreas.value)
+    areaUser.value = null
+  }, 'Áreas actualizadas.')
+}
 function toggle(user) {
   if (!user.isActive || window.confirm(`¿Desactivar a ${user.fullName}? Perderá el acceso al sistema.`))
     mutate(() => userAdminService.setActive(user.id, !user.isActive), 'Estado de la cuenta actualizado.')
@@ -75,14 +96,31 @@ onMounted(load)
     <div v-else-if="visibleUsers.length" class="table-scroll">
       <table class="team-table"><thead><tr><th>Persona</th><th>Acceso</th><th>Rol</th><th>Acciones</th></tr></thead><tbody>
         <tr v-for="user in visibleUsers" :key="user.id">
-          <td><b>{{ user.fullName }}</b><small>{{ user.email }}</small><small v-if="user.mustChangePassword">Cambio de contraseña pendiente</small></td>
+          <td><b>{{ user.fullName }}</b><small>{{ user.email }}</small><small v-if="user.mustChangePassword">Cambio de contraseña pendiente</small><PersonBadges :areas="user.areas || []" /></td>
           <td><span class="badge" :class="user.isActive ? 'active' : 'paused'">{{ user.isActive ? 'Activo' : 'Inactivo' }}</span></td>
           <td><select :aria-label="`Rol de ${user.fullName}`" :value="user.role" :disabled="busy || user.id === auth.user.id" @change="changeRole(user, $event)"><option value="Collaborator">Colaborador</option><option value="Admin">Administrador</option></select></td>
-          <td><div v-if="user.id !== auth.user.id" class="action-row"><button class="text-button" :disabled="busy" @click="openReset(user)">Restablecer contraseña</button><button class="text-button" :class="{ danger: user.isActive }" :disabled="busy" @click="toggle(user)">{{ user.isActive ? 'Desactivar' : 'Activar' }}</button></div><span v-else class="muted">Tu cuenta</span></td>
+          <td><div class="action-row">
+            <button class="text-button" :aria-label="`Editar áreas de ${user.fullName}`" :disabled="busy" @click="openAreas(user)">Editar áreas</button>
+            <template v-if="user.id !== auth.user.id"><button class="text-button" :disabled="busy" @click="openReset(user)">Restablecer contraseña</button><button class="text-button" :class="{ danger: user.isActive }" :disabled="busy" @click="toggle(user)">{{ user.isActive ? 'Desactivar' : 'Activar' }}</button></template>
+            <span v-else class="muted">Tu cuenta</span>
+          </div></td>
         </tr>
       </tbody></table>
     </div>
     <p v-else class="state-card">No hay personas que coincidan con los filtros.</p>
+    <BaseModal :model-value="Boolean(areaUser)" title="Editar áreas" @update:model-value="value => { if (!value) areaUser = null }">
+      <form v-if="areaUser" class="admin-form" @submit.prevent="saveAreas">
+        <p>{{ areaUser.fullName }}</p>
+        <p v-if="areasLoading" role="status">Cargando áreas…</p>
+        <fieldset v-else-if="areaCatalog.length" class="user-areas">
+          <legend>Áreas de trabajo</legend>
+          <label v-for="area in areaCatalog" :key="area"><input v-model="selectedAreas" type="checkbox" :value="area" :disabled="busy" /> {{ area }}</label>
+        </fieldset>
+        <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+        <button v-if="areaCatalog.length" class="button primary" :disabled="busy">Guardar áreas</button>
+        <button v-else-if="!areasLoading" type="button" class="button secondary" @click="openAreas(areaUser)">Reintentar</button>
+      </form>
+    </BaseModal>
     <BaseModal v-model="createOpen" title="Crear usuario">
       <form class="admin-form" @submit.prevent="create">
         <label>Nombre completo<input v-model="form.fullName" maxlength="150" required /></label>
@@ -105,3 +143,9 @@ onMounted(load)
     </BaseModal>
   </section>
 </template>
+
+<style scoped>
+.user-areas { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.admin-form .user-areas label { display: flex; align-items: center; gap: 8px; }
+.admin-form .user-areas input { min-height: auto; }
+</style>

@@ -57,6 +57,6 @@ internal static class AddProjectMember
             return ProjectEndpointHelpers.DuplicateMember();
         }
 
-        return Results.Created($"/api/projects/{projectId}/members/{userId}", new ProjectMemberResponse(userId, user.FullName, user.Email, member.Role.ToString(), member.JoinedAt));
+        return Results.Created($"/api/projects/{projectId}/members/{userId}", new ProjectMemberResponse(userId, user.FullName, user.Email, member.Role.ToString(), member.JoinedAt, user.AvatarVersion, user.Areas));
     }
 }

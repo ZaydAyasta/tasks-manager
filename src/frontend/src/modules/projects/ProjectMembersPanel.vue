@@ -2,9 +2,12 @@
 import { computed } from 'vue'
 import { roleLabel } from '../../shared/presentation'
 import MemberSelector from './MemberSelector.vue'
+import PersonAvatar from '../../shared/components/PersonAvatar.vue'
+import PersonBadges from '../../shared/components/PersonBadges.vue'
 
 const props = defineProps({
   members: { type: Array, default: () => [] },
+  projectId: String,
   users: { type: Array, default: () => [] },
   canManage: Boolean,
   canAdd: { type: Boolean, default: true },
@@ -31,11 +34,12 @@ const collaborators = computed(() => props.members.filter(member => member.role 
         </div>
       </div>
       <div v-if="leadership" class="team-person">
-        <span class="avatar" aria-hidden="true">{{ leadership.fullName.slice(0, 1) }}</span>
+        <PersonAvatar :person="leadership" :project-id="projectId" />
         <div class="team-person-info">
           <strong>{{ leadership.fullName }}</strong>
           <span>{{ leadership.email }}</span>
         </div>
+        <PersonBadges class="team-badges" :areas="leadership.areas" role="Jefatura principal" />
       </div>
       <p v-else class="team-empty">No hay una jefatura registrada.</p>
     </section>
@@ -53,13 +57,13 @@ const collaborators = computed(() => props.members.filter(member => member.role 
       <ul v-else class="team-list">
         <li v-for="member in collaborators" :key="member.userId" class="team-member">
           <div class="team-person">
-            <span class="avatar" aria-hidden="true">{{ member.fullName.slice(0, 1) }}</span>
+            <PersonAvatar :person="member" :project-id="projectId" />
             <div class="team-person-info">
               <strong>{{ member.fullName }}</strong>
               <span>{{ member.email }}</span>
             </div>
           </div>
-          <span class="team-role">{{ roleLabel(member.role) }}</span>
+          <PersonBadges class="team-badges" :areas="member.areas" :role="roleLabel(member.role)" />
           <button
             v-if="canManage"
             type="button"
@@ -82,13 +86,12 @@ const collaborators = computed(() => props.members.filter(member => member.role 
 .project-members { margin-top: 24px; }
 .team-list { margin: 12px 0 0; padding: 0; list-style: none; }
 .team-member { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
-.team-person { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.team-person { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
 .team-member .team-person { flex: 1 1 240px; }
-.team-person .avatar { flex: 0 0 28px; }
 .team-person-info { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .team-person-info span, .team-empty { color: var(--muted); font-size: .95rem; }
 .team-empty { margin: 0; }
 .project-members .team-empty { margin-top: 12px; }
-.team-role { padding: 4px 8px; border-radius: 99px; background: var(--inset); color: var(--muted); font-size: .875rem; }
+.team-badges { margin-inline-start: auto; }
 .team-remove { min-width: 44px; min-height: 44px; padding-inline: 8px; }
 </style>

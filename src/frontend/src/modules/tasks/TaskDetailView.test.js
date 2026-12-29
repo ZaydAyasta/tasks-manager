@@ -1,28 +1,84 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-const { auth, tasks, comments, attachments, projects } = vi.hoisted(() => ({
+const { auth, tasks, comments, attachments, projects, route } = vi.hoisted(() => ({
   auth: { isAdmin: false, user: { id: 'member' } },
-  tasks: Object.fromEntries(['get', 'subtasks', 'blockers', 'dependencies', 'dependents', 'activity', 'workflow', 'addDependency', 'removeDependency'].map(key => [key, vi.fn()])),
+  tasks: Object.fromEntries(['get', 'subtasks', 'blockers', 'dependencies', 'dependents', 'activity', 'changes', 'workflow', 'requestChanges', 'addDependency', 'removeDependency'].map(key => [key, vi.fn()])),
+  route: { query: {} },
   comments: { list: vi.fn(), create: vi.fn() }, attachments: { list: vi.fn() },
   projects: { get: vi.fn(), members: vi.fn(), stages: vi.fn(), tasks: vi.fn() }
 }))
 vi.mock('../../app/stores/auth.store', () => ({ useAuthStore: () => auth }))
+vi.mock('vue-router', () => ({ useRoute: () => route }))
 vi.mock('./tasks.service', async importOriginal => ({ ...await importOriginal(), tasksService: tasks }))
 vi.mock('./comments.service', () => ({ commentsService: comments }))
 vi.mock('./attachments.service', () => ({ attachmentsService: attachments }))
 vi.mock('../projects/projects.service', () => ({ projectsService: projects }))
 import TaskDetailView from './TaskDetailView.vue'
-const render = () => mount(TaskDetailView, { props: { taskId: 'task' }, global: { stubs: { RouterLink: { template: '<a><slot /></a>' }, BaseModal: true } } })
+const render = () => mount(TaskDetailView, {
+  props: { taskId: 'task' },
+  global: { stubs: {
+    RouterLink: { template: '<a><slot /></a>' },
+    BaseModal: { props: ['modelValue'], template: '<div v-if="modelValue"><slot /></div>' }
+  } }
+})
 const button = (view, label) => view.findAll('button').find(item => item.text() === label)
 beforeEach(() => {
   vi.clearAllMocks(); auth.isAdmin = false
+  route.query = {}
   tasks.get.mockResolvedValue({ id: 'task', projectId: 'project', title: 'Review evidence', status: 'Pending', priority: 'Medium', version: 7, assignees: [], subtaskProgress: { completed: 0, total: 0 } })
   for (const key of ['subtasks', 'blockers', 'dependencies', 'dependents']) tasks[key].mockResolvedValue([])
   tasks.activity.mockResolvedValue({ items: [], nextCursor: null })
+  tasks.changes.mockResolvedValue({ items: [], nextCursor: null })
   comments.list.mockResolvedValue({ items: [], nextCursor: null }); attachments.list.mockResolvedValue([])
   projects.get.mockResolvedValue({ status: 'Active' }); projects.members.mockResolvedValue([]); projects.stages.mockResolvedValue([])
   projects.tasks.mockResolvedValue([{ id: 'prerequisite', title: 'Prepare files' }])
   vi.spyOn(window, 'confirm').mockReturnValue(true)
+})
+
+const edit = {
+  id: '11111111-1111-1111-1111-111111111111', activityType: 'TaskCompletionRequirementsUpdated',
+  actor: { fullName: 'Ana Torres' }, occurredAt: '2026-10-22T12:00:00Z',
+  metadata: { before: { requirement: 'Review', instructions: 'Adjunta el informe' }, after: { requirement: 'Review', instructions: 'Adjunta el informe firmado' } }
+}
+
+it('opens and closes the change panel and brings the requirement edit into focus', async () => {
+  tasks.changes.mockResolvedValue({ items: [edit], nextCursor: null })
+  const scrollIntoView = vi.fn()
+  const view = render(); await flushPromises()
+  expect(view.find('aside').exists()).toBe(false)
+  await button(view, 'Cambios · 1').trigger('click')
+  const card = view.get('.task-requirements-card')
+  card.element.scrollIntoView = scrollIntoView
+  await view.get('aside li button').trigger('click'); await flushPromises()
+  expect(scrollIntoView).toHaveBeenCalledOnce()
+  expect(card.get('del').text()).toBe('Adjunta el informe')
+  expect(card.get('ins').text()).toBe('Adjunta el informe firmado')
+  await button(view, 'Cerrar panel').trigger('click')
+  expect(view.find('aside').exists()).toBe(false)
+})
+
+it('loads the exact linked correction when it is outside the first change page', async () => {
+  const notice = { ...edit, id: '22222222-2222-2222-2222-222222222222', activityType: 'TaskChangesRequested', metadata: { correction: 'Reemplaza el archivo' } }
+  route.query.change = notice.id
+  tasks.changes.mockResolvedValueOnce({ items: [edit], nextCursor: 'next' })
+    .mockResolvedValueOnce({ items: [notice], nextCursor: null })
+  const view = render(); await flushPromises()
+  expect(tasks.changes).toHaveBeenCalledWith('task', { changeId: notice.id })
+  expect(view.get('aside').text()).toContain('Cambios de la tarea')
+  expect(view.get('.task-requirements-card').text()).toContain('Reemplaza el archivo')
+})
+
+it('asks administrators for a correction before sending it', async () => {
+  auth.isAdmin = true
+  const task = await tasks.get()
+  tasks.get.mockResolvedValue({ ...task, status: 'InReview' })
+  tasks.requestChanges.mockResolvedValue(null)
+  const view = render(); await flushPromises()
+  await button(view, 'Solicitar cambios').trigger('click')
+  expect(tasks.requestChanges).not.toHaveBeenCalled()
+  await view.get('form.admin-form textarea[maxlength="1000"]').setValue('  Incluye la firma  ')
+  await button(view, 'Enviar solicitud').trigger('submit'); await flushPromises()
+  expect(tasks.requestChanges).toHaveBeenCalledWith('task', 7, 'Incluye la firma')
 })
 it('unassigned collaborator can comment but has no workflow, checklist, blocker or dependency mutations', async () => {
   const view = render(); await flushPromises()

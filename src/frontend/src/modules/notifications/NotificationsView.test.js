@@ -57,6 +57,14 @@ describe('NotificationsView', () => {
     expect(wrapper.find('.notification-unread').exists()).toBe(true)
   })
 
+  it('opens a review notice at the exact change while marking it read', async () => {
+    notificationsService.list.mockResolvedValue({ items: [{ ...item, type: 'TaskChangesRequested', metadata: { ...item.metadata, activityId: 'change-1' } }] })
+    const wrapper = mountView(); await flushPromises()
+    await wrapper.get('.notification-item').trigger('click'); await flushPromises()
+    expect(notificationsService.markRead).toHaveBeenCalledWith(item.id)
+    expect(push).toHaveBeenCalledWith({ path: '/tasks/task-1', query: { change: 'change-1' } })
+  })
+
   it('appends cursor pages without duplicating notifications and resets cursor after filtering', async () => {
     notificationsService.list.mockResolvedValueOnce({ items: [item], nextCursor: 'next' })
       .mockResolvedValueOnce({ items: [item, { ...item, id: 'notification-2' }], nextCursor: null })

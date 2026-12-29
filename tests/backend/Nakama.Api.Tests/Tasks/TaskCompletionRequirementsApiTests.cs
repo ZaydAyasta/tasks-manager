@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using Nakama.Api.Modules.Activity.Features;
+using Nakama.Api.Modules.Notifications;
 using Nakama.Api.Modules.Projects.Features;
 using Nakama.Api.Modules.Tasks.Features;
 using Nakama.Api.Tests.Identity;
@@ -48,8 +50,43 @@ public sealed class TaskCompletionRequirementsApiTests(PostgresApiFactory factor
         var report = (await upload.Content.ReadFromJsonAsync<TaskAttachmentResponse>())!;
         Assert.Equal(HttpStatusCode.NoContent, (await Act(member, route, "submit-review")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await Act(member, route, "complete")).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await Act(admin, route, "request-changes")).StatusCode);
-        Assert.Equal("InProgress", (await admin.GetFromJsonAsync<TaskResponse>(route))!.Status);
+        var reviewTask = (await admin.GetFromJsonAsync<TaskResponse>(route))!;
+        var missingCorrection = await admin.PostAsJsonAsync($"{route}/request-changes", new { version = reviewTask.Version, correction = "  " });
+        Assert.Equal(HttpStatusCode.BadRequest, missingCorrection.StatusCode);
+        var correction = new { version = reviewTask.Version, correction = "Attach the signed report" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync($"{route}/request-changes", correction)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync($"{route}/request-changes", correction)).StatusCode);
+        var returned = (await admin.GetFromJsonAsync<TaskResponse>(route))!;
+        Assert.Equal("InProgress", returned.Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync(route, new
+        {
+            title = returned.Title, priority = returned.Priority, version = returned.Version,
+            completionRequirement = returned.CompletionRequirement, completionInstructions = "Attach the signed test report"
+        })).StatusCode);
+
+        var feed = (await member.GetFromJsonAsync<ActivityFeedResponse>($"{route}/changes"))!;
+        Assert.Collection(feed.Items,
+            item =>
+            {
+                Assert.Equal("TaskCompletionRequirementsUpdated", item.ActivityType);
+                Assert.Equal("Attach the test report", item.Metadata!.Value.GetProperty("before").GetProperty("instructions").GetString());
+                Assert.Equal("Attach the signed test report", item.Metadata.Value.GetProperty("after").GetProperty("instructions").GetString());
+            },
+            item =>
+            {
+                Assert.Equal("TaskChangesRequested", item.ActivityType);
+                Assert.Equal(correction.correction, item.Metadata!.Value.GetProperty("correction").GetString());
+            });
+        var notices = (await member.GetFromJsonAsync<NotificationFeedResponse>("/api/me/notifications"))!;
+        foreach (var entry in feed.Items)
+        {
+            var notice = Assert.Single(notices.Items, item => item.Type == entry.ActivityType);
+            Assert.Equal(entry.Id, notice.Metadata!.Value.GetProperty("activityId").GetGuid());
+            var target = (await member.GetFromJsonAsync<ActivityFeedResponse>($"{route}/changes?changeId={entry.Id}"))!;
+            Assert.Equal(entry.Id, Assert.Single(target.Items).Id);
+            using var anonymous = factory.CreateAnonymousClient();
+            Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"{route}/changes?changeId={entry.Id}")).StatusCode);
+        }
         Assert.Equal(HttpStatusCode.NoContent, (await Act(member, route, "submit-review")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Act(admin, route, "complete")).StatusCode);
         Assert.Equal("Completed", (await admin.GetFromJsonAsync<TaskResponse>(route))!.Status);
@@ -73,6 +110,7 @@ public sealed class TaskCompletionRequirementsApiTests(PostgresApiFactory factor
         Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync(route,
             new { title = "Updated title", priority = "Medium", version = direct.Version })).StatusCode);
         Assert.Equal("None", (await admin.GetFromJsonAsync<TaskResponse>(route))!.CompletionRequirement);
+        Assert.Empty((await admin.GetFromJsonAsync<ActivityFeedResponse>($"{route}/changes"))!.Items);
         Assert.Equal(HttpStatusCode.NoContent, (await Act(admin, route, "start")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Act(admin, route, "submit-review")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await Act(admin, route, "complete")).StatusCode);

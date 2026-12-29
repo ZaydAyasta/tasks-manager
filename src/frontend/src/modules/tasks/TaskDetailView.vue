@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '../../app/stores/auth.store'
 import { completionRequirementLabels, requiresEvidence, requiresReview, tasksService, workflowActions } from './tasks.service'
 import { commentsService } from './comments.service'
@@ -11,10 +12,15 @@ import AsyncState from '../../shared/components/AsyncState.vue'
 import Badges from '../../shared/components/Badges.vue'
 import BaseModal from '../../shared/components/BaseModal.vue'
 import TaskForm from './TaskForm.vue'
+import TaskChangesPanel from './TaskChangesPanel.vue'
+import TaskChangeDetails from './TaskChangeDetails.vue'
 import MemberSelector from '../projects/MemberSelector.vue'
+import PersonAvatar from '../../shared/components/PersonAvatar.vue'
+import PersonBadges from '../../shared/components/PersonBadges.vue'
 
 const props = defineProps({ taskId: String })
 const auth = useAuthStore()
+const route = useRoute()
 const task = ref(null)
 const project = ref(null)
 const subtasks = ref([])
@@ -29,12 +35,15 @@ const stages = ref([])
 const projectTasks = ref([])
 const loading = ref(true)
 const error = ref('')
+const feedback = ref('')
+const subtaskFeedback = ref('')
 const busy = ref(false)
 const uploading = ref(false)
 const paging = ref('')
 const activityCursor = ref(null)
 const commentCursor = ref(null)
 const subtaskTitle = ref('')
+const editingSubtask = ref(null)
 const blockerType = ref('TechnicalIssue')
 const blockerDescription = ref('')
 const commentContent = ref('')
@@ -44,6 +53,19 @@ const fileInput = ref(null)
 const editModal = ref(false)
 const moveStageId = ref('')
 const dependencyTaskId = ref('')
+const changes = ref([])
+const changesCursor = ref(null)
+const changesError = ref('')
+const loadingChanges = ref(false)
+const panelOpen = ref(false)
+const selectedChange = ref(null)
+const requirementsCard = ref(null)
+const changesToggle = ref(null)
+const correctionModal = ref(false)
+const correction = ref('')
+const correctionError = ref('')
+let handledChangeId = null
+let cardHighlight
 const projectClosed = computed(() => ['Completed', 'Cancelled'].includes(project.value?.status))
 const canManage = computed(() => auth.isAdmin && !projectClosed.value)
 const canWork = computed(() => !projectClosed.value && (canManage.value || task.value?.assignees?.some(person => person.id === auth.user?.id)))
@@ -57,6 +79,14 @@ const requirement = computed(() => task.value?.completionRequirement || 'Review'
 const needsEvidence = computed(() => requiresEvidence(requirement.value))
 const missingEvidence = computed(() => needsEvidence.value && !attachments.value.length)
 const actions = computed(() => canWork.value ? workflowActions(task.value?.status, canManage.value, requirement.value) : [])
+const latestCorrection = computed(() => changes.value.find(event => event.activityType === 'TaskChangesRequested'))
+const pendingCorrection = computed(() => {
+  const status = task.value?.status === 'Blocked' ? task.value.statusBeforeBlocked : task.value?.status
+  return status === 'InProgress' ? latestCorrection.value : null
+})
+const displayedCorrection = computed(() => selectedChange.value?.activityType === 'TaskChangesRequested' ? selectedChange.value : pendingCorrection.value)
+const displayedEdit = computed(() => selectedChange.value?.activityType === 'TaskCompletionRequirementsUpdated' ? selectedChange.value :
+  changes.value.find(event => event.activityType === 'TaskCompletionRequirementsUpdated'))
 const availableDependencies = computed(() => projectTasks.value.filter(item => item.id !== task.value?.id && !dependencies.value.some(dependency => dependency.dependsOnTask.id === item.id)))
 const canDeleteComment = comment => !projectClosed.value && (comment.author.id === auth.user?.id || canManage.value)
 const canDeleteAttachment = attachment => !projectClosed.value &&
@@ -71,13 +101,16 @@ async function load() {
     const data = await Promise.all([
       tasksService.get(requestedTaskId), tasksService.subtasks(requestedTaskId), tasksService.blockers(requestedTaskId),
       tasksService.dependencies(requestedTaskId), tasksService.dependents(requestedTaskId), tasksService.activity(requestedTaskId),
-      commentsService.list(requestedTaskId), attachmentsService.list(requestedTaskId)
+      commentsService.list(requestedTaskId), attachmentsService.list(requestedTaskId),
+      tasksService.changes(requestedTaskId).catch(cause => ({ error: cause.message }))
     ])
     if (requestedTaskId !== props.taskId) return
     ;[task.value, subtasks.value, blockers.value, dependencies.value, dependents.value] = data
     activity.value = data[5].items || []; activityCursor.value = data[5].nextCursor
     comments.value = data[6].items || []; commentCursor.value = data[6].nextCursor
     attachments.value = data[7] || []
+    if (data[8].error) changesError.value = data[8].error
+    else applyChanges(data[8])
     const detail = await projectsService.get(task.value.projectId)
     if (requestedTaskId !== props.taskId) return
     project.value = detail
@@ -96,17 +129,114 @@ async function load() {
   }
   finally { if (requestedTaskId === props.taskId) loading.value = false }
 }
-async function run(operation) {
+async function run(operation, { success, onError = message => { error.value = message } } = {}) {
   if (busy.value) return
-  busy.value = true; error.value = ''
+  busy.value = true; error.value = ''; feedback.value = ''
   try {
     await operation()
     await load()
+    if (task.value && success) feedback.value = success
+    return true
   } catch (cause) {
-    error.value = adminErrorMessage(cause)
+    onError(adminErrorMessage(cause))
     if ([403, 409].includes(cause.status)) await load()
   }
   finally { busy.value = false }
+}
+function applyChanges(feed, append = false) {
+  changes.value = append ? appendUnique(changes.value, feed.items) : feed.items
+  changesCursor.value = feed.nextCursor
+  changesError.value = ''
+}
+async function loadChanges(cursor) {
+  if (loadingChanges.value) return
+  const taskId = props.taskId
+  loadingChanges.value = true
+  try {
+    const feed = await tasksService.changes(taskId, { cursor })
+    if (taskId === props.taskId) applyChanges(feed, Boolean(cursor))
+  } catch (cause) {
+    if (taskId === props.taskId) changesError.value = cause.message
+  } finally { if (taskId === props.taskId) loadingChanges.value = false }
+}
+async function selectChange(event) {
+  selectedChange.value = event
+  await nextTick()
+  const card = requirementsCard.value
+  if (!card) return
+  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  card.focus({ preventScroll: true })
+  card.scrollIntoView?.({ behavior: reduceMotion ? 'instant' : 'smooth', block: 'start' })
+  if (!reduceMotion) {
+    cardHighlight?.cancel()
+    cardHighlight = card.animate?.([{ backgroundColor: 'var(--yellow-soft)' }, { backgroundColor: 'var(--paper)' }], { duration: 1100, easing: 'ease-out' })
+  }
+}
+async function focusLinkedChange(changeId) {
+  const taskId = props.taskId
+  const stillCurrent = () => props.taskId === taskId && route.query.change === changeId
+  panelOpen.value = true
+  try {
+    const found = changes.value.find(event => event.id === changeId)
+    const event = found || (await tasksService.changes(taskId, { changeId })).items[0]
+    if (!stillCurrent()) return
+    if (event) await selectChange(event)
+    else changesError.value = 'El cambio de esta notificación ya no está disponible en esta tarea.'
+  } catch (cause) {
+    if (stillCurrent()) changesError.value = cause.message
+  }
+}
+function closeChanges() {
+  panelOpen.value = false
+  changesToggle.value?.focus()
+}
+function workflow(action) {
+  if (action === 'request-changes') {
+    correction.value = ''
+    correctionError.value = ''
+    correctionModal.value = true
+    return
+  }
+  const success = {
+    start: 'Tarea iniciada. Su estado es En progreso.',
+    'submit-review': 'Tarea enviada a revisión. Administración puede aprobarla o pedir cambios.',
+    complete: 'Tarea completada.'
+  }[action]
+  return run(() => tasksService.workflow(task.value.id, action, task.value.version), { success })
+}
+async function sendCorrection() {
+  const indication = correction.value.trim()
+  if (!indication) return
+  correctionError.value = ''
+  await run(async () => {
+    await tasksService.requestChanges(task.value.id, task.value.version, indication)
+    correctionModal.value = false
+  }, { success: 'Solicitud enviada. La indicación está visible en Requisitos de cierre.', onError: message => { correctionError.value = message } })
+}
+function assignResponsible(userId) {
+  const name = availableAssigneeMembers.value.find(member => member.id === userId)?.fullName
+  return run(() => tasksService.addAssignee(task.value.id, userId, task.value.version), {
+    success: name ? `${name} quedó asignado a esta tarea.` : 'Responsable asignado.'
+  })
+}
+async function addSubtask() {
+  const title = subtaskTitle.value.trim()
+  if (!title) return
+  subtaskFeedback.value = ''
+  if (await run(() => tasksService.createSubtask(task.value.id, title, task.value.version))) {
+    subtaskTitle.value = ''
+    subtaskFeedback.value = `Subtarea añadida: ${title}.`
+  }
+}
+async function saveSubtask() {
+  const draft = editingSubtask.value
+  const title = draft.title.trim()
+  if (!title) return
+  subtaskFeedback.value = ''
+  if (await run(() => tasksService.updateSubtask(task.value.id, draft.id, title, task.value.version))) {
+    editingSubtask.value = null
+    subtaskFeedback.value = `Subtarea actualizada: ${title}.`
+  }
 }
 async function loadMore(kind) {
   if (paging.value) return
@@ -155,8 +285,17 @@ function removeDependency(item) {
 watch(() => props.taskId, () => {
   task.value = null; error.value = ''; editModal.value = false; editingComment.value = null
   selectedFile.value = null; moveStageId.value = ''; dependencyTaskId.value = ''; commentContent.value = ''; subtaskTitle.value = ''; blockerDescription.value = ''
+  changes.value = []; changesCursor.value = null; changesError.value = ''; loadingChanges.value = false
+  feedback.value = ''; subtaskFeedback.value = ''; editingSubtask.value = null
+  panelOpen.value = false; selectedChange.value = null; handledChangeId = null; correctionModal.value = false
   load()
 }, { immediate: true })
+watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
+  if (isLoading || !task.value || typeof changeId !== 'string' || handledChangeId === changeId ||
+    !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(changeId)) return
+  handledChangeId = changeId
+  focusLinkedChange(changeId)
+}, { flush: 'post', immediate: true })
 </script>
 
 <template>
@@ -165,43 +304,69 @@ watch(() => props.taskId, () => {
       <header class="page-header task-header">
         <div><RouterLink :to="`/projects/${task.projectId}`" class="back-link">Volver al tablero</RouterLink><h1>{{ task.title }}</h1><div class="inline-badges"><Badges :value="task.status" /><Badges :value="task.priority" type="priority" /></div></div>
         <div class="action-row">
+          <button ref="changesToggle" type="button" class="button secondary" :aria-expanded="panelOpen" :aria-controls="panelOpen ? 'task-changes-panel' : undefined" @click="panelOpen = !panelOpen">Cambios<template v-if="changes.length"> · {{ changes.length }}{{ changesCursor ? '+' : '' }}</template></button>
           <button v-if="canManage" class="button secondary" :disabled="busy" @click="editModal = true">Editar</button>
-          <button v-for="action in actions" :key="action.id" :class="['button', action.secondary ? 'secondary' : 'primary']" :disabled="busy || (missingEvidence && ['submit-review', 'complete'].includes(action.id))" @click="run(() => tasksService.workflow(task.id, action.id, task.version))">{{ action.label }}</button>
+          <button v-for="action in actions" :key="action.id" :class="['button', action.secondary ? 'secondary' : 'primary']" :disabled="busy || (missingEvidence && ['submit-review', 'complete'].includes(action.id))" @click="workflow(action.id)">{{ action.label }}</button>
           <button v-if="canManage && !terminal" class="danger-button" :disabled="busy" @click="cancel">Cancelar tarea</button>
         </div>
       </header>
       <p class="description">{{ task.description || 'Esta tarea no tiene descripción.' }}</p>
       <p v-if="!canWork" class="muted">Puedes consultar y colaborar. Para gestionar el trabajo debes estar asignado a esta tarea.</p>
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
+      <p v-if="feedback" class="task-action-feedback" role="status">{{ feedback }}</p>
       <p v-if="busy && !uploading" class="muted" role="status">Guardando cambios...</p>
+      <div class="task-detail-layout" :class="{ 'with-changes': panelOpen }">
       <div class="detail-grid">
-        <section class="detail-section">
-          <header><h2>Requisitos de cierre</h2></header>
+        <section ref="requirementsCard" class="detail-section task-requirements-card" tabindex="-1" aria-labelledby="task-requirements-title">
+          <header><h2 id="task-requirements-title">Requisitos de cierre</h2></header>
           <p v-if="requirement === 'None'">Cierre directo disponible para administración después de iniciar la tarea.</p>
           <p v-else><strong>{{ completionRequirementLabels[requirement] }}</strong></p>
           <p v-if="task.completionInstructions">{{ task.completionInstructions }}</p>
           <ul v-if="!terminal && requirement !== 'None'">
-            <li v-if="requiresReview(requirement)">{{ task.status === 'InReview' ? 'Pendiente de aprobación por administración.' : 'Envía la tarea a revisión cuando termines el trabajo.' }}</li>
+            <li v-if="requiresReview(requirement) && !pendingCorrection">{{ task.status === 'InReview' ? 'Pendiente de aprobación por administración.' : 'Envía la tarea a revisión cuando termines el trabajo.' }}</li>
             <li v-if="needsEvidence">{{ missingEvidence ? 'Falta adjuntar al menos un archivo de evidencia.' : 'Evidencia adjunta.' }}</li>
           </ul>
+          <TaskChangeDetails v-if="displayedCorrection" :event="displayedCorrection" :project-id="task.projectId" :pending="displayedCorrection.id === pendingCorrection?.id">
+            <p v-if="canWork && displayedCorrection.id === pendingCorrection?.id" class="muted">Haz la corrección y pulsa <strong>Enviar a revisión</strong> cuando la tarea esté lista.</p>
+          </TaskChangeDetails>
+          <TaskChangeDetails v-if="displayedEdit" :event="displayedEdit" :project-id="task.projectId" />
         </section>
-        <section v-if="canManage" class="detail-section">
-          <header><h2>Administración</h2></header>
-          <label class="move-select">Mover a etapa<select v-model="moveStageId"><option value="">Selecciona una etapa</option><option v-for="stage in activeStages" :key="stage.id" :value="stage.id">{{ stage.name }}</option></select></label>
-          <button class="button secondary" :disabled="busy || !moveStageId" @click="run(async () => { await tasksService.move(task.id, moveStageId, task.version); moveStageId = '' })">Mover tarea</button>
-          <h3>Responsables</h3>
-          <div class="assignee-chips"><span v-for="person in task.assignees" :key="person.id" class="assignee-chip">{{ person.fullName }}<button :aria-label="`Quitar asignación de ${person.fullName}`" :disabled="busy" @click="run(() => tasksService.removeAssignee(task.id, person.id, task.version))">Quitar</button></span></div>
-          <MemberSelector :users="availableAssigneeMembers" :members="task.assignees.map(item => ({ ...item, userId: item.id }))" :submitting="busy" @add="userId => run(() => tasksService.addAssignee(task.id, userId, task.version))" />
+        <section class="detail-section">
+          <header><h2>{{ canManage ? 'Administración' : 'Responsables de la tarea' }}</h2></header>
+          <template v-if="canManage">
+            <label class="move-select">Mover a etapa<select v-model="moveStageId"><option value="">Selecciona una etapa</option><option v-for="stage in activeStages" :key="stage.id" :value="stage.id">{{ stage.name }}</option></select></label>
+            <button class="button secondary" :disabled="busy || !moveStageId" @click="run(async () => { await tasksService.move(task.id, moveStageId, task.version); moveStageId = '' })">Mover tarea</button>
+            <h3>Responsables de la tarea</h3>
+            <p class="muted">Las personas asignadas pueden trabajar en esta tarea. Administración se encarga de aprobarla.</p>
+          </template>
+          <ul v-if="task.assignees.length" class="task-assignees">
+            <li v-for="person in task.assignees" :key="person.id">
+              <span class="task-assignee-person"><PersonAvatar :person="person" :project-id="task.projectId" /> <strong>{{ person.fullName }}</strong></span>
+              <PersonBadges :areas="person.areas" role="Responsable" />
+              <button v-if="canManage" type="button" class="text-button danger" :aria-label="`Quitar asignación de ${person.fullName}`" :disabled="busy" @click="run(() => tasksService.removeAssignee(task.id, person.id, task.version))">Quitar</button>
+            </li>
+          </ul>
+          <p v-else class="muted">Sin responsables asignados.</p>
+          <MemberSelector v-if="canManage" :users="availableAssigneeMembers" :members="task.assignees.map(item => ({ ...item, userId: item.id }))" :submitting="busy" action-label="Asignar responsable" @add="assignResponsible" />
         </section>
         <section class="detail-section">
           <header><h2>Subtareas <small>{{ task.subtaskProgress.completed }}/{{ task.subtaskProgress.total }}</small></h2></header>
-          <form v-if="mutable" class="compact-form" @submit.prevent="run(async () => { await tasksService.createSubtask(task.id, subtaskTitle, task.version); subtaskTitle = '' })">
-            <input v-model="subtaskTitle" aria-label="Nueva subtarea" placeholder="Añadir subtarea" required /><button class="button secondary" :disabled="busy">Añadir</button>
+          <form v-if="mutable" class="compact-form" @submit.prevent="addSubtask">
+            <input v-model="subtaskTitle" aria-label="Nueva subtarea" maxlength="300" placeholder="Añadir subtarea" required /><button class="button secondary" :disabled="busy">Añadir</button>
           </form>
+          <p v-if="subtaskFeedback" class="task-action-feedback" role="status">{{ subtaskFeedback }}</p>
           <ul class="check-list">
             <li v-for="item in subtasks" :key="item.id">
               <input v-if="mutable" type="checkbox" :aria-label="`Completar subtarea ${item.title}`" :checked="item.isCompleted" :disabled="busy" @change="run(() => tasksService.subtaskAction(task.id, item.id, item.isCompleted ? 'reopen' : 'complete', task.version))" />
-              <span :class="{ done: item.isCompleted }">{{ item.title }}</span>
+              <form v-if="mutable && editingSubtask?.id === item.id" class="compact-form subtask-editor" @submit.prevent="saveSubtask">
+                <input v-model="editingSubtask.title" aria-label="Editar título de subtarea" maxlength="300" required />
+                <button class="text-button" :disabled="busy || !editingSubtask.title.trim()">Guardar</button>
+                <button type="button" class="text-button" :disabled="busy" @click="editingSubtask = null">Cancelar</button>
+              </form>
+              <template v-else>
+                <span :class="{ done: item.isCompleted }">{{ item.title }}</span>
+                <button v-if="mutable" type="button" class="text-button" :aria-label="`Editar subtarea ${item.title}`" :disabled="busy" @click="editingSubtask = { id: item.id, title: item.title }">Editar</button>
+              </template>
               <button v-if="mutable" class="text-button danger" :disabled="busy" @click="run(() => tasksService.deleteSubtask(task.id, item.id, task.version))">Eliminar</button>
             </li><li v-if="!subtasks.length" class="muted">No hay subtareas.</li>
           </ul>
@@ -240,12 +405,43 @@ watch(() => props.taskId, () => {
           <button v-if="commentCursor" class="button secondary" :disabled="Boolean(paging)" @click="loadMore('comments')">{{ paging === 'comments' ? 'Cargando...' : 'Cargar más comentarios' }}</button>
         </section>
         <section class="detail-section activity">
-          <header><h2>Actividad</h2></header>
+          <header><h2>Historial de la tarea</h2></header>
           <ol><li v-for="item in activity" :key="item.id"><span class="activity-dot"></span><div><b>{{ item.actor.fullName }}</b> {{ activityLabels[item.activityType] || 'actualizó el trabajo' }}<small>{{ new Date(item.occurredAt).toLocaleString('es-PE') }}</small></div></li><li v-if="!activity.length" class="muted">Aún no hay actividad registrada.</li></ol>
           <button v-if="activityCursor" class="button secondary" :disabled="Boolean(paging)" @click="loadMore('activity')">{{ paging === 'activity' ? 'Cargando...' : 'Cargar más actividad' }}</button>
         </section>
       </div>
+      <TaskChangesPanel v-if="panelOpen" :items="changes" :project-id="task.projectId" :selected-id="selectedChange?.id" :error="changesError"
+        :has-more="Boolean(changesCursor)" :loading="loadingChanges" @close="closeChanges" @select="selectChange"
+        @load-more="loadChanges(changesCursor)" @retry="loadChanges()" />
+      </div>
+      <BaseModal v-model="correctionModal" title="Solicitar cambios">
+        <form class="admin-form" @submit.prevent="sendCorrection">
+          <label>¿Qué se debe corregir?<textarea v-model="correction" maxlength="1000" required /></label>
+          <p v-if="correctionError" class="form-error" role="alert">{{ correctionError }}</p>
+          <button class="button primary" :disabled="busy || !correction.trim()">Enviar solicitud</button>
+        </form>
+      </BaseModal>
       <BaseModal v-model="editModal" title="Editar tarea"><TaskForm :task="task" :submitting="busy" @submit="form => run(async () => { await tasksService.update(task.id, taskPayload(form, task.version)); editModal = false })" /></BaseModal>
     </AsyncState>
   </section>
 </template>
+
+<style scoped>
+.task-detail-layout { margin-top: 28px; }
+.task-detail-layout .detail-grid { margin-top: 0; min-width: 0; }
+.task-detail-layout.with-changes { display: grid; gap: 16px; align-items: start; }
+.task-requirements-card { scroll-margin-top: 88px; }
+.task-requirements-card:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+.task-action-feedback { padding: 8px 12px; margin-block: 8px; border-radius: 8px; background: var(--inset); color: var(--heading); }
+.subtask-editor { flex: 1; flex-wrap: wrap; }
+.task-assignees { list-style: none; margin: 0; padding: 0; }
+.task-assignees li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 8px; border-bottom: 1px solid var(--line); }
+.task-assignee-person { display: flex; align-items: center; gap: 8px; flex: 1; overflow-wrap: anywhere; }
+@media (min-width: 1180px) {
+  .task-detail-layout.with-changes { grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); }
+  .task-detail-layout .task-changes-panel { position: sticky; top: 88px; max-height: calc(100vh - 105px); overflow-y: auto; }
+}
+@media (max-width: 1179px) {
+  .task-detail-layout .task-changes-panel { grid-row: 1; }
+}
+</style>

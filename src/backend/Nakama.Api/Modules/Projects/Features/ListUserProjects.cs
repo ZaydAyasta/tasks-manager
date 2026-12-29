@@ -18,19 +18,8 @@ internal static class ListUserProjects
             return ProjectEndpointHelpers.UserNotFound(userId);
         }
 
-        var projects = await (from member in dbContext.ProjectMembers.AsNoTracking()
-                              join project in dbContext.Projects.AsNoTracking() on member.ProjectId equals project.Id
-                              where member.UserId == userId
-                              orderby project.Name
-                              select new ProjectListItemResponse(
-                                  project.Id,
-                                  project.Name,
-                                  project.Status.ToString(),
-                                  project.StartDate,
-                                  project.EndDate,
-                                  dbContext.ProjectMembers.Count(otherMember => otherMember.ProjectId == project.Id), project.Description))
-            .ToListAsync(cancellationToken);
-
-        return Results.Ok(projects);
+        var projects = dbContext.Projects.AsNoTracking().Where(project =>
+            dbContext.ProjectMembers.Any(member => member.ProjectId == project.Id && member.UserId == userId));
+        return Results.Ok(await ListProjects.ProjectCardsAsync(projects, dbContext, cancellationToken));
     }
 }

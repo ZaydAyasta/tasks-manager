@@ -4,7 +4,7 @@ const workerPath = '/notification-worker.js'
 let restoring = null
 let checkingOpenTab = false
 const openTabKey = userId => `nakama:desktop-open-tab:v1:${userId}`
-const desktopTypes = new Set(['TaskAssigned', 'TaskSubmittedForReview', 'TaskChangesRequested', 'BlockerReported'])
+const desktopTypes = new Set(['TaskAssigned', 'TaskSubmittedForReview', 'TaskChangesRequested', 'TaskCompletionRequirementsUpdated', 'BlockerReported'])
 
 export function supportsDesktopNotifications() {
   return window.isSecureContext && 'serviceWorker' in navigator && 'Notification' in window
@@ -73,7 +73,7 @@ export async function refreshOpenTabAlerts(userId, currentUserId) {
     if (latest && (document.hidden || !document.hasFocus())) {
       registration.active.postMessage({
         type: 'nakama:show-open-tab-notification',
-        notification: { id: latest.id, taskId: latest.taskId, type: latest.type }
+        notification: { id: latest.id, taskId: latest.taskId, type: latest.type, activityId: latest.metadata?.activityId }
       })
     }
   } finally {

@@ -32,6 +32,8 @@ public sealed partial class User
     public bool IsActive { get; private set; }
     public bool MustChangePassword { get; private set; }
     public int SecurityVersion { get; private set; }
+    public Guid? AvatarVersion { get; private set; }
+    public string[] Areas { get; private set; } = [];
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
@@ -64,6 +66,14 @@ public sealed partial class User
         EnsureValidRole(role);
 
         Role = role;
+        UpdatedAt = clock.UtcNow;
+    }
+
+    internal void SetAvatarVersion(Guid? version) => AvatarVersion = version;
+
+    internal void SetAreas(string[] areas, IClock clock)
+    {
+        Areas = areas;
         UpdatedAt = clock.UtcNow;
     }
 

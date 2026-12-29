@@ -11,11 +11,19 @@ export const workflowActions = (status, isAdmin, requirement) => {
   return []
 }
 export const tasksService = {
+  changes: (id, { cursor, changeId } = {}) => {
+    const params = new URLSearchParams()
+    if (cursor) params.set('cursor', cursor)
+    if (changeId) params.set('changeId', changeId)
+    return api(`/api/tasks/${id}/changes${params.size ? `?${params}` : ''}`)
+  },
   get: id => api(`/api/tasks/${id}`), subtasks: id => api(`/api/tasks/${id}/subtasks`), blockers: id => api(`/api/tasks/${id}/blockers`), dependencies: id => api(`/api/tasks/${id}/dependencies`), dependents: id => api(`/api/tasks/${id}/dependents`), activity: (id, cursor) => api(`/api/tasks/${id}/activity${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
   addDependency: (id, dependsOnTaskId, taskVersion) => api(`/api/tasks/${id}/dependencies`, { method: 'POST', body: { dependsOnTaskId, taskVersion } }),
   removeDependency: (id, dependencyId, taskVersion) => api(`/api/tasks/${id}/dependencies/${dependencyId}`, { method: 'DELETE', body: { taskVersion } }),
   workflow: (id, action, version) => api(`/api/tasks/${id}/${action}`, { method: 'POST', body: { version } }),
+  requestChanges: (id, version, correction) => api(`/api/tasks/${id}/request-changes`, { method: 'POST', body: { version, correction } }),
   createSubtask: (id, title, taskVersion) => api(`/api/tasks/${id}/subtasks`, { method: 'POST', body: { title, taskVersion } }),
+  updateSubtask: (taskId, id, title, taskVersion) => api(`/api/tasks/${taskId}/subtasks/${id}`, { method: 'PUT', body: { title, taskVersion } }),
   subtaskAction: (taskId, id, action, taskVersion) => api(`/api/tasks/${taskId}/subtasks/${id}/${action}`, { method: 'POST', body: { taskVersion } }),
   deleteSubtask: (taskId, id, taskVersion) => api(`/api/tasks/${taskId}/subtasks/${id}`, { method: 'DELETE', body: { taskVersion } }),
   reportBlocker: (id, type, description, version) => api(`/api/tasks/${id}/blockers`, { method: 'POST', body: { type, description, version } }),

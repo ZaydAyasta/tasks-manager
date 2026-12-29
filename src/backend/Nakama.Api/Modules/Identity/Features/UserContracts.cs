@@ -14,7 +14,7 @@ public sealed record UserDetailResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt, bool MustChangePassword = false);
 
-public sealed record UserListItemResponse(Guid Id, string FullName, string Email, string Role, bool IsActive, bool MustChangePassword = false);
+public sealed record UserListItemResponse(Guid Id, string FullName, string Email, string Role, bool IsActive, bool MustChangePassword = false, string[]? Areas = null);
 
 internal static class UserMappings
 {
@@ -32,5 +32,5 @@ internal static class UserMappings
         user.FullName,
         user.Email,
         user.Role.ToString(),
-        user.IsActive, user.MustChangePassword);
+        user.IsActive, user.MustChangePassword, user.Areas);
 }

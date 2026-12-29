@@ -9,9 +9,9 @@ using Nakama.Api.Modules.Identity.Domain;
 namespace Nakama.Api.Modules.Identity.Features;
 
 public sealed record LoginRequest(string? Email, string? Password);
-public sealed record AuthUserResponse(Guid Id, string FullName, string Email, string Role, bool MustChangePassword = false);
+public sealed record AuthUserResponse(Guid Id, string FullName, string Email, string Role, bool MustChangePassword = false, Guid? AvatarVersion = null);
 public sealed record LoginResponse(string? AccessToken, DateTimeOffset ExpiresAt, AuthUserResponse User, string CsrfToken);
-public sealed record MeResponse(Guid Id, string FullName, string Email, string Role, bool IsActive, string CsrfToken, bool MustChangePassword = false);
+public sealed record MeResponse(Guid Id, string FullName, string Email, string Role, bool IsActive, string CsrfToken, bool MustChangePassword = false, Guid? AvatarVersion = null);
 public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 
 internal static class AuthEndpoints
@@ -55,7 +55,7 @@ internal static class AuthEndpoints
         return Results.Ok(new LoginResponse(
             environment.IsDevelopment() ? token.AccessToken : null,
             token.ExpiresAt,
-            new AuthUserResponse(user.Id, user.FullName, user.Email, user.Role.ToString(), user.MustChangePassword),
+            new AuthUserResponse(user.Id, user.FullName, user.Email, user.Role.ToString(), user.MustChangePassword, user.AvatarVersion),
             token.CsrfToken));
     }
 
@@ -77,7 +77,7 @@ internal static class AuthEndpoints
             user.Role.ToString(),
             user.IsActive,
             currentUser.CsrfToken,
-            user.MustChangePassword));
+            user.MustChangePassword, user.AvatarVersion));
     }
 
     private static async Task<IResult> ChangePasswordAsync(ChangePasswordRequest request, ICurrentUser currentUser,
@@ -97,7 +97,7 @@ internal static class AuthEndpoints
         var token = tokens.Create(user);
         context.Response.Cookies.Append(AccessTokenCookieName, token.AccessToken, CookieOptions(environment, token.ExpiresAt));
         return Results.Ok(new LoginResponse(environment.IsDevelopment() ? token.AccessToken : null, token.ExpiresAt,
-            new AuthUserResponse(user.Id, user.FullName, user.Email, user.Role.ToString(), user.MustChangePassword), token.CsrfToken));
+            new AuthUserResponse(user.Id, user.FullName, user.Email, user.Role.ToString(), user.MustChangePassword, user.AvatarVersion), token.CsrfToken));
     }
 
     private static async Task<IResult> LogoutAsync(HttpContext httpContext, ICurrentUser currentUser,

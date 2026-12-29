@@ -252,7 +252,7 @@ onBeforeUnmount(releasePointer)
   <div>
     <div v-if="canManage && editable" class="board-actions stage-board-actions">
       <p v-if="canReorder" class="muted">Arrastra una etapa desde los seis puntos o usa las flechas para cambiar su orden.</p>
-      <button type="button" class="button secondary" :disabled="busy" @click="emit('add-stage')">+ Agregar etapa</button>
+      <button type="button" class="button primary" :disabled="busy" @click="emit('add-stage')">+ Agregar etapa</button>
     </div>
     <div class="stage-order-messages" :class="{ 'stage-order-messages-reserved': canReorder }">
       <p class="stage-order-feedback muted" role="status">{{ cancellation || orderFeedback }}</p>

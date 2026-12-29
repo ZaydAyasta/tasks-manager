@@ -24,7 +24,7 @@ internal sealed class NotificationWriter(NakamaDbContext db, IClock clock, IOpti
         db.Notifications.AddRange(notifications);
 
         if (allowed.Length == 0 || type is not (NotificationType.TaskAssigned or NotificationType.TaskSubmittedForReview
-            or NotificationType.TaskChangesRequested or NotificationType.BlockerReported) || !options.Value.Enabled)
+            or NotificationType.TaskChangesRequested or NotificationType.TaskCompletionRequirementsUpdated or NotificationType.BlockerReported) || !options.Value.Enabled)
             return;
 
         var byUser = notifications.ToDictionary(notification => notification.RecipientUserId);

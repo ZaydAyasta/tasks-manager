@@ -115,6 +115,17 @@ namespace Nakama.Api.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.PrimitiveCollection<string[]>("Areas")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValue(new string[0])
+                        .HasColumnName("areas");
+
+                    b.Property<Guid?>("AvatarVersion")
+                        .HasColumnType("uuid")
+                        .HasColumnName("avatar_version");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -174,6 +185,28 @@ namespace Nakama.Api.Migrations
                         {
                             t.HasCheckConstraint("ck_users_role", "role IN ('Admin', 'Collaborator')");
                         });
+                });
+
+            modelBuilder.Entity("Nakama.Api.Modules.Identity.Domain.UserAvatar", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("content_type");
+
+                    b.Property<byte[]>("Image")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("image");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_avatars", (string)null);
                 });
 
             modelBuilder.Entity("Nakama.Api.Modules.Notifications.Domain.DesktopDelivery", b =>
@@ -950,6 +983,15 @@ namespace Nakama.Api.Migrations
                         .WithMany()
                         .HasForeignKey("TaskId")
                         .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Nakama.Api.Modules.Identity.Domain.UserAvatar", b =>
+                {
+                    b.HasOne("Nakama.Api.Modules.Identity.Domain.User", null)
+                        .WithOne()
+                        .HasForeignKey("Nakama.Api.Modules.Identity.Domain.UserAvatar", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Nakama.Api.Modules.Notifications.Domain.DesktopDelivery", b =>

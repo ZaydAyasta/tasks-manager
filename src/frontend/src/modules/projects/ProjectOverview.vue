@@ -8,7 +8,7 @@ const route = useRoute()
 
 const lead = computed(() => props.project.members?.find(member => member.role === 'Owner')?.fullName)
 const links = [
-  { tab: 'board', title: 'Tablero de tareas', description: 'Consulta las tareas y su estado por etapa.' },
+  { tab: 'board', title: 'Tablero de tareas', description: 'Ve las tareas organizadas por etapas.' },
   { tab: 'members', title: 'Equipo', description: 'Consulta quién participa en el proyecto.' },
   { tab: 'activity', title: 'Historial', description: 'Consulta qué cambió, quién lo hizo y cuándo.' }
 ]

@@ -5,7 +5,7 @@ namespace Nakama.Api.Modules.Notifications.Domain;
 public enum NotificationType
 {
     TaskAssigned, TaskUnassigned, TaskSubmittedForReview, TaskChangesRequested,
-    TaskCompleted, BlockerReported, BlockerResolved, CommentAdded
+    TaskCompleted, BlockerReported, BlockerResolved, CommentAdded, TaskCompletionRequirementsUpdated
 }
 
 public sealed class Notification

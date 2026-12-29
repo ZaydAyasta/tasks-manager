@@ -21,6 +21,8 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(user => user.IsActive).HasColumnName("is_active").IsRequired();
         builder.Property(user => user.MustChangePassword).HasColumnName("must_change_password").HasDefaultValue(false);
         builder.Property(user => user.SecurityVersion).HasColumnName("security_version").HasDefaultValue(0).IsConcurrencyToken();
+        builder.Property(user => user.AvatarVersion).HasColumnName("avatar_version");
+        builder.Property(user => user.Areas).HasColumnName("areas").HasColumnType("text[]").HasDefaultValue(Array.Empty<string>());
         builder.Property(user => user.CreatedAt).HasColumnName("created_at").HasColumnType("timestamp with time zone").IsRequired();
         builder.Property(user => user.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone").IsRequired();
 

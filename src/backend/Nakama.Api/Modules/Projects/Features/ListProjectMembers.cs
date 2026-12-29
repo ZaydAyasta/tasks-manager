@@ -21,7 +21,7 @@ internal static class ListProjectMembers
                              join user in dbContext.Users.AsNoTracking() on member.UserId equals user.Id
                              where member.ProjectId == projectId
                              orderby member.JoinedAt
-                             select new ProjectMemberResponse(member.UserId, user.FullName, user.Email, member.Role.ToString(), member.JoinedAt))
+                             select new ProjectMemberResponse(member.UserId, user.FullName, user.Email, member.Role.ToString(), member.JoinedAt, user.AvatarVersion, user.Areas))
             .ToListAsync(cancellationToken);
 
         return Results.Ok(members);

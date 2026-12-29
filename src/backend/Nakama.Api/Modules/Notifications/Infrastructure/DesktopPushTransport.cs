@@ -37,6 +37,7 @@ internal sealed class DesktopPushTransport(IOptions<DesktopPushOptions> options)
         {
             id = notification.Id,
             taskId = notification.TaskId,
+            activityId = GetActivityId(notification),
             type = notification.Type.ToString()
         }))
         {
@@ -55,6 +56,16 @@ internal sealed class DesktopPushTransport(IOptions<DesktopPushOptions> options)
     }
 
     public void Dispose() => http.Dispose();
+
+    private static Guid? GetActivityId(Notification notification)
+    {
+        if (notification.Type is not (NotificationType.TaskChangesRequested or NotificationType.TaskCompletionRequirementsUpdated) ||
+            notification.MetadataJson is not { } json) return null;
+
+        using var metadata = JsonDocument.Parse(json);
+        return metadata.RootElement.TryGetProperty("activityId", out var value) && value.ValueKind == JsonValueKind.String &&
+            value.TryGetGuid(out var id) ? id : null;
+    }
 
     private sealed class StatusOnlyHandler : DelegatingHandler
     {

@@ -21,6 +21,7 @@ public static class IdentityModuleExtensions
         Features.DeactivateUser.MapEndpoint(group);
         Features.ChangeUserRole.MapEndpoint(group);
         Features.PasswordEndpoints.MapEndpoints(group);
+        Features.UserProfileEndpoints.MapEndpoints(app, group);
 
         Features.AuthEndpoints.MapEndpoints(app);
         return app;

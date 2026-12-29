@@ -88,7 +88,11 @@ async function openNotification(notification) {
       notification.isRead = true
     }
 
-    if (notification.taskId) await router.push(`/tasks/${notification.taskId}`)
+    if (notification.taskId) {
+      const path = `/tasks/${notification.taskId}`
+      const change = notification.metadata?.activityId
+      await router.push(change ? { path, query: { change } } : path)
+    }
     else if (notification.projectId) await router.push(`/projects/${notification.projectId}`)
   } catch (requestError) {
     error.value = apiMessage(requestError)

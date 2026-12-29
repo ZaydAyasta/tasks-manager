@@ -3,6 +3,7 @@ const calendarFormatter = new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium'
 export const calendarDate = date => date ? calendarFormatter.format(new Date(`${date}T00:00:00Z`)) : ''
 export const blockerLabels = { Dependency: 'Dependencia', Information: 'Información', Approval: 'Aprobación', TechnicalIssue: 'Problema técnico', External: 'Externo', Other: 'Otro' }
 export const activityLabels = {
+  TaskCompletionRequirementsUpdated: 'editó los requisitos de cierre',
   ProjectCreated: 'creó el proyecto', ProjectUpdated: 'editó el proyecto', ProjectPaused: 'pausó el proyecto', ProjectResumed: 'reanudó el proyecto', ProjectCompleted: 'completó el proyecto', ProjectCancelled: 'canceló el proyecto', ProjectMemberAdded: 'añadió una persona al proyecto', ProjectMemberRemoved: 'quitó una persona del proyecto',
   StageCreated: 'creó una etapa', StageUpdated: 'editó una etapa', StageActivated: 'activó una etapa', StageDeactivated: 'desactivó una etapa', StageReordered: 'ordenó las etapas', StageMemberAdded: 'añadió una persona a la etapa', StageMemberRemoved: 'quitó una persona de la etapa',
   TaskCreated: 'creó la tarea', TaskUpdated: 'editó la tarea', TaskMoved: 'movió la tarea', TaskAssigneeAdded: 'asignó una persona responsable', TaskAssigneeRemoved: 'quitó una asignación', TaskStarted: 'inició la tarea', TaskSubmittedForReview: 'envió la tarea a revisión', TaskChangesRequested: 'solicitó cambios', TaskCompleted: 'completó la tarea', TaskCancelled: 'canceló la tarea',

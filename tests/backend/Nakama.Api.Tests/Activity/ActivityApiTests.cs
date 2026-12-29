@@ -66,7 +66,7 @@ public sealed class ActivityApiTests(PostgresApiFactory factory)
         task = (await client.GetFromJsonAsync<TaskResponse>($"/api/tasks/{task.Id}"))!;
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"/api/tasks/{task.Id}/submit-review", new { version = task.Version })).StatusCode);
         task = (await client.GetFromJsonAsync<TaskResponse>($"/api/tasks/{task.Id}"))!;
-        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"/api/tasks/{task.Id}/request-changes", new { version = task.Version })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"/api/tasks/{task.Id}/request-changes", new { version = task.Version, correction = "Update the report" })).StatusCode);
         task = (await client.GetFromJsonAsync<TaskResponse>($"/api/tasks/{task.Id}"))!;
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync($"/api/tasks/{task.Id}/cancel", new { version = task.Version })).StatusCode);
         var failed = await client.PostAsJsonAsync($"/api/tasks/{task.Id}/start", new { version = task.Version + 1 });

@@ -45,6 +45,7 @@ onMounted(load)
         <h1>Resumen de trabajo</h1>
         <p>Revisa cómo avanzan tus proyectos y qué tareas necesitan atención.</p>
       </div>
+      <RouterLink to="/projects?nuevo=1" class="button primary">+ Nuevo proyecto</RouterLink>
     </header>
 
     <AsyncState
@@ -91,6 +92,5 @@ onMounted(load)
       </template>
     </AsyncState>
 
-    <RouterLink v-if="empty" to="/projects" class="button primary empty-cta">Crear proyecto</RouterLink>
   </section>
 </template>

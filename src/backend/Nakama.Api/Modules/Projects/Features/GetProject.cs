@@ -23,7 +23,7 @@ internal static class GetProject
                              join user in dbContext.Users.AsNoTracking() on member.UserId equals user.Id
                              where member.ProjectId == id
                              orderby member.JoinedAt
-                             select new ProjectMemberResponse(member.UserId, user.FullName, user.Email, member.Role.ToString(), member.JoinedAt))
+                             select new ProjectMemberResponse(member.UserId, user.FullName, user.Email, member.Role.ToString(), member.JoinedAt, user.AvatarVersion, user.Areas))
             .ToListAsync(cancellationToken);
         var lead = members.Single(member => member.Role == nameof(ProjectRole.Owner));
         var owner = new ProjectOwnerResponse(lead.UserId, lead.FullName);

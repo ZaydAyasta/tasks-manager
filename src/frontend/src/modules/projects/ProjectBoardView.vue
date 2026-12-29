@@ -144,7 +144,7 @@ watch([() => route.hash, tabLoading, loading, activeTab], ([hash, loadingTab, lo
   />
   <ProjectOverview v-else-if="activeTab === 'summary'" :project="project" />
   <ProjectMembersPanel
-    v-else-if="activeTab === 'members'" :members="members" :users="users" :can-manage="canManage" :can-add="editable" :submitting="busy"
+    v-else-if="activeTab === 'members'" :project-id="projectId" :members="members" :users="users" :can-manage="canManage" :can-add="editable" :submitting="busy"
     @add="userId => mutate(() => projectsService.addMember(project.id, userId))"
     @remove="member => teamAction = { mode: 'remove', member }"
     @transfer="member => teamAction = { mode: 'transfer', member }"

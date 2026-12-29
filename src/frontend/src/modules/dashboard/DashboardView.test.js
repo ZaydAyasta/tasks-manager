@@ -48,6 +48,6 @@ describe('Admin dashboard', () => {
     const empty = mount(DashboardView, { global: { stubs: routerStubs } })
     await flushPromises()
     expect(empty.text()).toContain('No hay proyectos todavía.')
-    expect(empty.text()).toContain('Crear proyecto')
+    expect(empty.text()).toContain('+ Nuevo proyecto')
   })
 })
