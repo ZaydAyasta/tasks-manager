@@ -33,6 +33,7 @@ async function save() {
   <section class="page account-page">
     <header class="page-header"><div><p class="eyebrow">ACCESO PERSONAL</p><h1>Mi cuenta</h1><p>{{ auth.user?.fullName }} · {{ auth.user?.email }}</p></div></header>
     <ProfilePhotoSettings v-if="auth.user?.id && !auth.user.mustChangePassword" />
+    <AppearanceSettings v-if="auth.user?.id && !auth.user.mustChangePassword" />
     <section class="detail-section account-form">
       <h2>{{ auth.user?.mustChangePassword ? 'Define tu contraseña para continuar' : 'Cambiar contraseña' }}</h2>
       <p class="muted">{{ auth.user?.mustChangePassword ? 'Tu contraseña es temporal. Elige una propia para entrar al espacio de trabajo.' : 'Al guardar, se cerrarán tus otras sesiones.' }}</p>
@@ -46,6 +47,5 @@ async function save() {
         <button class="button primary" :disabled="busy">{{ busy ? 'Guardando...' : 'Guardar contraseña' }}</button>
       </form>
     </section>
-    <AppearanceSettings v-if="auth.user?.id && !auth.user.mustChangePassword" />
   </section>
 </template>

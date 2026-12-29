@@ -3,10 +3,24 @@ import { defineStore } from 'pinia'
 import { useAuthStore } from './auth.store'
 import { defaultAppearance, palettes, patterns } from '../../shared/appearance'
 
+const replacedPatterns = new Map([
+  ['kumo', 'relief'],
+  ['origami', 'prism']
+])
+
+const replacedPalettes = new Map([
+  ['aurora', 'phosphor'],
+  ['cobalt', 'mandarin'],
+  ['cherry', 'arcade']
+])
+
 function normalize(value) {
+  const pattern = replacedPatterns.get(value?.pattern) ?? value?.pattern
+  const palette = replacedPalettes.get(value?.palette) ?? value?.palette
   return {
-    pattern: patterns.some(pattern => pattern.id === value?.pattern) ? value.pattern : defaultAppearance.pattern,
-    palette: palettes.some(palette => palette.id === value?.palette) ? value.palette : defaultAppearance.palette
+    pattern: patterns.some(option => option.id === pattern) ? pattern : defaultAppearance.pattern,
+    palette: palettes.some(option => option.id === palette) ? palette : defaultAppearance.palette,
+    mode: value?.mode === 'dark' ? 'dark' : defaultAppearance.mode
   }
 }
 

@@ -1,8 +1,9 @@
 <script setup>
 import { useId } from 'vue'
 import { appearanceColors } from '../appearance'
+import AppearanceIllustration from './AppearanceIllustration.vue'
 
-defineProps({ pattern: String, palette: String })
+defineProps({ pattern: String, palette: String, mode: String })
 
 const id = useId()
 const tint = 'var(--appearance-motif)'
@@ -34,10 +35,11 @@ function contour(index) {
   const offset = index * 14
   return `M ${31 + index * 23} 436 C ${244 + offset} 362 322 ${119 + offset} ${545 + index * 7} ${175 + offset} C 711 ${211 + offset} 830 ${239 + offset} 969 ${50 + offset * .64}`
 }
+
 </script>
 
 <template>
-  <div class="appearance-art" :data-pattern="pattern" :style="appearanceColors(palette)" aria-hidden="true">
+  <div class="appearance-art" :data-pattern="pattern" :style="appearanceColors(palette, mode)" aria-hidden="true">
     <svg v-if="pattern !== 'plain'" class="appearance-drawing" viewBox="0 0 960 420" preserveAspectRatio="xMaxYMax meet" focusable="false">
       <defs v-if="['seigaiha', 'asanoha', 'kikko'].includes(pattern)">
         <radialGradient v-if="pattern === 'kikko'" :id="`${id}-fade`" cx="0" cy="0" r="1"
@@ -70,12 +72,6 @@ function contour(index) {
           <path fill="none" :stroke="tint" stroke-opacity=".43" stroke-width="1.75" d="M-12 42 12 0h48l24 42-24 42H12L-12 42M84 42h48l24-42M132 42l24 42" />
         </pattern>
       </defs>
-      <defs v-else-if="pattern === 'kumo'">
-        <linearGradient :id="`${id}-mist`" gradientUnits="userSpaceOnUse" x1="290" y1="130" x2="940" y2="400">
-          <stop :stop-color="tint" stop-opacity=".02" />
-          <stop offset="1" :stop-color="tint" stop-opacity=".20" />
-        </linearGradient>
-      </defs>
       <defs v-else-if="pattern === 'take'">
         <g :id="`${id}-spray`">
           <path fill="none" :stroke="tint" stroke-width="1.6" d="M0 0Q63-25 131-79" />
@@ -103,17 +99,6 @@ function contour(index) {
           <path v-if="cell.glazed" :d="hexagon" fill="none" :stroke="accent" stroke-opacity=".67" stroke-width="2.65" />
         </g>
       </g>
-      <template v-else-if="pattern === 'kumo'">
-        <g :fill="`url(#${id}-mist)`" :stroke="tint" stroke-width="1.8">
-          <path stroke-opacity=".23" d="M471 206h118c22 0 34-8 40-23 14-34 57-44 85-18 9-39 54-60 91-48 21 7 38 24 48 45 25-21 63-14 83 9h94v117H505c-25 0-28-26 0-26h83c21 0 21-21 0-21H470c-29 0-28-35 1-35Z" />
-          <path stroke-opacity=".30" d="M304 300h190c29 0 29-30 2-30h-34c-30 0-29-34 2-34h83c21 0 33-9 40-24 16-31 57-38 84-13 19-32 64-46 99-30 19 8 34 24 42 43 22-19 58-18 78 4 8 9 19 14 33 14h111v223H421c-28 0-29-65 0-65h62c26 0 25-28 0-28H305c-48 0-48-60-1-60Z" />
-          <path stroke-opacity=".39" d="M417 395h147c31 0 31-28 4-28h-26c-28 0-30-32-1-32h117c20 0 31-7 38-20 18-32 56-39 84-18 22-36 71-45 103-22 16 11 27 24 35 41 21-11 43-8 59 3h60v126H416c-38 0-36-50 1-50Z" />
-        </g>
-        <g fill="none" stroke-linecap="round">
-          <path :stroke="tint" stroke-opacity=".24" stroke-width="2" d="M391 173h152q18 0 27-12M454 185h55m201-68h25q16 0 24-12M311 324h130m-83 12h74M564 350h92q29 0 41-17" />
-          <path :stroke="accent" stroke-opacity=".59" stroke-width="2.8" d="M699 319c17-31 55-37 81-16 19-30 61-42 91-23" />
-        </g>
-      </template>
       <template v-else-if="pattern === 'musubi'">
         <path v-for="index in 8" :key="index" :transform="`translate(${index * 22} ${-index * 7})`"
           fill="none" :stroke="index === 5 ? accent : tint" :stroke-width="index === 5 ? 3 : 13"
@@ -121,14 +106,6 @@ function contour(index) {
           d="M232 451 582 152Q626 117 672 154l237 217q31 29 75 29h168" />
         <path v-for="index in 4" :key="`cross-${index}`" :transform="`translate(${index * 20} ${index * 9})`"
           fill="none" :stroke="tint" stroke-width="9" stroke-opacity=".28" d="M572 420 839 176q31-29 64-7l125 93" />
-      </template>
-      <template v-else-if="pattern === 'origami'">
-        <path :fill="tint" fill-opacity=".10" d="M224 420 708 152 960 52v368Z" />
-        <path :fill="tint" fill-opacity=".18" d="M407 420 708 152 593 420Z" />
-        <path :fill="tint" fill-opacity=".26" d="M593 420 708 152 960 369v51Z" />
-        <path :fill="tint" fill-opacity=".08" d="M708 152 960 52v317Z" />
-        <path fill="none" :stroke="tint" stroke-opacity=".37" stroke-width="2" d="M407 420 708 152 593 420M708 152l252 217" />
-        <path fill="none" :stroke="accent" stroke-opacity=".67" stroke-width="3" d="M224 420 708 152 960 52" />
       </template>
       <template v-else-if="pattern === 'take'">
         <g v-for="stem in bamboo" :key="stem.x" :opacity="stem.opacity"
@@ -143,6 +120,7 @@ function contour(index) {
           <use :href="`#${id}-spray`" opacity=".66" transform="translate(0 -295) rotate(-11) scale(.58 .67)" />
         </g>
       </template>
+      <AppearanceIllustration v-else :pattern="pattern" />
     </svg>
   </div>
 </template>

@@ -9,9 +9,8 @@ import { useAppearanceStore } from '../stores/appearance.store'
 import { appearanceColors } from '../../shared/appearance'
 import AppearancePattern from '../../shared/components/AppearancePattern.vue'
 import BaseModal from '../../shared/components/BaseModal.vue'
+import PersonAvatar from '../../shared/components/PersonAvatar.vue'
 import WorkspaceNavigation from './WorkspaceNavigation.vue'
-import logo from '../../shared/assets/nakama-logo.png'
-import mark from '../../shared/assets/nakama-symbol.svg'
 import { roleLabel } from '../../shared/presentation'
 
 const auth = useAuthStore()
@@ -105,28 +104,35 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-shell workspace-shell">
+  <div class="app-shell workspace-shell appearance-theme" :data-mode="appearance.current.mode"
+    :style="appearanceColors(appearance.current.palette, appearance.current.mode)">
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
     <aside class="sidebar workspace-sidebar">
-      <RouterLink :to="home" class="workspace-brand"><img :src="logo" alt="Nakama" width="1217" height="303" /><span>Gestión de proyectos</span></RouterLink>
+      <RouterLink :to="home" class="workspace-brand">
+        <strong><i aria-hidden="true"></i>Nakama</strong>
+        <span>Gestión de proyectos</span>
+      </RouterLink>
       <WorkspaceNavigation :items="navigation" :unread-count="notificationsStore.unreadCount" :active-section="activeSection" />
     </aside>
     <div class="main-content">
       <header class="workspace-topbar">
         <div class="workspace-topbar-start">
           <button type="button" class="button secondary mobile-menu-button" aria-haspopup="dialog" aria-controls="workspace-menu" @click="menuOpen = true">Menú</button>
-          <img class="workspace-mark" :src="mark" alt="Nakama" width="34" height="34" />
+          <span class="workspace-mark appearance-mark" aria-hidden="true"></span>
           <div class="workspace-location"><small>Nakama · Proyectos</small><strong>{{ route.meta.title || 'Espacio de trabajo' }}</strong></div>
         </div>
         <div class="workspace-session">
-          <div v-if="auth.user" class="workspace-person"><strong>{{ auth.user.fullName }}</strong><small>{{ roleLabel(auth.user.role) }}</small></div>
+          <RouterLink v-if="auth.user" to="/account" class="workspace-profile" :aria-label="`Mi cuenta de ${auth.user.fullName}`">
+            <PersonAvatar :person="auth.user" :size="34" />
+            <span class="workspace-person"><strong>{{ auth.user.fullName }}</strong><small>{{ roleLabel(auth.user.role) }}</small></span>
+          </RouterLink>
           <button type="button" class="button secondary" :disabled="logoutPending" @click="logout">Cerrar sesión</button>
         </div>
       </header>
-      <main id="contenido" tabindex="-1" :style="appearanceColors(appearance.current.palette)">
+      <main id="contenido" tabindex="-1">
         <DesktopNotificationSettings v-if="auth.user?.id && !auth.user.mustChangePassword && route.path !== '/notifications'" onboarding />
         <AppearancePattern v-if="appearance.current.pattern !== 'plain'" class="workspace-art"
-          :pattern="appearance.current.pattern" :palette="appearance.current.palette" />
+          :pattern="appearance.current.pattern" :palette="appearance.current.palette" :mode="appearance.current.mode" />
         <p v-if="logoutError" class="workspace-alert form-error" role="alert">{{ logoutError }}</p>
         <RouterView :key="route.path" />
       </main>
