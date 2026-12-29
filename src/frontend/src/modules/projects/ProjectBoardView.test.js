@@ -71,3 +71,25 @@ it('falls back to the board when a collaborator opens an admin settings link', a
   expect(stages.projectMembers).not.toHaveBeenCalled()
   view.unmount()
 })
+
+it('opens the summary for a collaborator and links to the existing project views', async () => {
+  auth.isAdmin = false
+  projects.get.mockResolvedValue({
+    id: 'project', name: 'Demo', status: 'Active', members: [{ fullName: 'Ana Torres', role: 'Owner' }]
+  })
+  const { view, router } = await render('/projects/project?tab=summary')
+  const overview = view.get('[aria-labelledby="project-overview-title"]')
+  expect(overview.text()).toContain('Ana Torres')
+  expect(overview.findAll('a').map(link => link.attributes('href'))).toEqual([
+    '/projects/project', '/projects/project?tab=members', '/projects/project?tab=activity'
+  ])
+  expect(projects.tasks).not.toHaveBeenCalled()
+
+  await overview.get('a[href="/projects/project"]').trigger('click')
+  await flushPromises()
+  expect(router.currentRoute.value.fullPath).toBe('/projects/project')
+  expect(tab(view, 'Tablero').attributes('aria-pressed')).toBe('true')
+  expect(view.text()).toContain('Etapa A')
+  expect(users.list).not.toHaveBeenCalled()
+  view.unmount()
+})

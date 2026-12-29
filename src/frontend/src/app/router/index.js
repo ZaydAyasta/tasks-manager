@@ -24,7 +24,7 @@ export const routes = [
       { path: 'account', component: AccountView, meta: { requiresAuth: true, title: 'Mi cuenta' } },
       { path: 'dashboard', component: DashboardView, meta: { requiresAuth: true, roles: ['Admin'], title: 'Resumen' } },
       { path: 'projects', component: ProjectsView, meta: { requiresAuth: true, title: 'Proyectos' } },
-      { path: 'projects/:projectId', component: ProjectBoardView, props: true, meta: { requiresAuth: true, title: 'Tablero del proyecto' } },
+      { path: 'projects/:projectId', component: ProjectBoardView, props: true, meta: { requiresAuth: true, title: 'Proyecto' } },
       { path: 'tasks/:taskId', component: TaskDetailView, props: true, meta: { requiresAuth: true, title: 'Detalle de la tarea' } },
       { path: 'my-work', component: MyWorkView, meta: { requiresAuth: true, title: 'Mi trabajo' } },
       { path: 'notifications', component: NotificationsView, meta: { requiresAuth: true, title: 'Notificaciones' } },
