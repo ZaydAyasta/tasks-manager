@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 const { auth, tasks, comments, attachments, projects, route } = vi.hoisted(() => ({
   auth: { isAdmin: false, user: { id: 'member' } },
-  tasks: Object.fromEntries(['get', 'subtasks', 'blockers', 'dependencies', 'dependents', 'activity', 'changes', 'workflow', 'requestChanges', 'addDependency', 'removeDependency'].map(key => [key, vi.fn()])),
+  tasks: Object.fromEntries(['get', 'subtasks', 'blockers', 'dependencies', 'dependents', 'activity', 'changes', 'workflow', 'requestChanges', 'addDependency', 'removeDependency', 'createSubtask'].map(key => [key, vi.fn()])),
   route: { query: {} },
   comments: { list: vi.fn(), create: vi.fn() }, attachments: { list: vi.fn() },
   projects: { get: vi.fn(), members: vi.fn(), stages: vi.fn(), tasks: vi.fn() }
@@ -40,6 +40,39 @@ const edit = {
   actor: { fullName: 'Ana Torres' }, occurredAt: '2026-10-22T12:00:00Z',
   metadata: { before: { requirement: 'Review', instructions: 'Adjunta el informe' }, after: { requirement: 'Review', instructions: 'Adjunta el informe firmado' } }
 }
+
+it('keeps subtasks compact and opens their help by pointer, focus or activation', async () => {
+  auth.isAdmin = true
+  const view = render(); await flushPromises()
+  const section = view.get('.task-subtasks')
+  const trigger = section.get('button[aria-label="¿Qué son las subtareas?"]')
+  const hint = section.get('[role="tooltip"]')
+  expect(trigger.attributes('aria-describedby')).toBe(hint.attributes('id'))
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  await section.get('.info-tip').trigger('pointerenter', { pointerType: 'mouse' })
+  expect(trigger.attributes('aria-expanded')).toBe('true')
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  await flushPromises()
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  await section.get('.info-tip').trigger('pointerleave')
+  await trigger.trigger('focus')
+  expect(trigger.attributes('aria-expanded')).toBe('true')
+  await trigger.trigger('blur')
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+  await trigger.trigger('click')
+  expect(trigger.attributes('aria-expanded')).toBe('true')
+  await trigger.trigger('click')
+  expect(trigger.attributes('aria-expanded')).toBe('false')
+
+  expect(section.find('[aria-label="Nueva subtarea"]').exists()).toBe(false)
+  await button(view, '+ Añadir subtarea').trigger('click')
+  await section.get('[aria-label="Nueva subtarea"]').setValue('Preparar informe')
+  await section.get('form').trigger('submit'); await flushPromises()
+  expect(tasks.createSubtask).toHaveBeenCalledWith('task', 'Preparar informe', 7)
+  expect(section.text()).toContain('Subtarea añadida: Preparar informe.')
+  expect(section.find('[aria-label="Nueva subtarea"]').exists()).toBe(false)
+  view.unmount()
+})
 
 it('opens and closes the change panel and brings the requirement edit into focus', async () => {
   tasks.changes.mockResolvedValue({ items: [edit], nextCursor: null })

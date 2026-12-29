@@ -18,7 +18,6 @@ const appliedFilters = ref({ ...filters.value })
 const order = ['Blocked', 'InProgress', 'Pending', 'InReview', 'Completed', 'Cancelled']
 const labels = { Blocked: 'Bloqueadas', InProgress: 'En progreso', Pending: 'Pendientes', InReview: 'En revisión', Completed: 'Completadas', Cancelled: 'Canceladas' }
 const groups = computed(() => Object.fromEntries(order.map(status => [status, items.value.filter(item => item.status === status)])))
-const summary = computed(() => ({ pending: groups.value.Pending.length, progress: groups.value.InProgress.length, blocked: groups.value.Blocked.length }))
 const hasFilters = computed(() => Object.values(appliedFilters.value).some(Boolean))
 async function load(append = false) {
   if (append && (!nextCursor.value || loading.value || loadingMore.value)) return
@@ -50,7 +49,6 @@ onMounted(async () => {
   <section class="page">
     <header class="page-header">
       <div><h1>Mi trabajo</h1><p>Abre una tarea asignada para iniciarla, registrar avances o enviarla a revisión.</p></div>
-      <div v-if="!loading && items.length" class="work-summary"><span><b>{{ summary.blocked }}</b> bloqueadas</span><span><b>{{ summary.progress }}</b> en progreso</span><span><b>{{ summary.pending }}</b> pendientes</span></div>
     </header>
     <search aria-label="Filtrar tareas">
       <form class="filter-bar" @submit.prevent="applyFilters">
@@ -63,8 +61,13 @@ onMounted(async () => {
     </search>
     <p v-if="items.length && error" class="form-error" role="alert">{{ error }}</p>
     <AsyncState :loading="loading" :error="!items.length ? error : ''" :empty="!items.length" :empty-title="hasFilters ? 'No hay tareas con estos filtros' : 'No tienes tareas asignadas'" empty-description="Las tareas que se te asignen aparecerán aquí.">
-      <p class="muted">{{ items.length }} tareas cargadas. Los contadores corresponden a lo cargado.</p>
-      <div class="work-sections"><section v-for="status in order" v-show="groups[status].length" :key="status" class="work-group"><header><span>{{ String(groups[status].length).padStart(2, '0') }}</span><h2>{{ labels[status] }}</h2></header><WorkTaskCard v-for="task in groups[status]" :key="task.id" :task="task" /></section></div>
+      <p class="muted">{{ items.length === 1 ? '1 tarea' : `${items.length} tareas` }}<template v-if="nextCursor"> {{ items.length === 1 ? 'cargada' : 'cargadas' }}</template></p>
+      <div class="work-sections">
+        <section v-for="status in order" v-show="groups[status].length" :key="status" class="work-group">
+          <header><h2>{{ labels[status] }} · {{ groups[status].length }}</h2></header>
+          <WorkTaskCard v-for="task in groups[status]" :key="task.id" :task="task" />
+        </section>
+      </div>
     </AsyncState>
     <div v-if="nextCursor && !loading" class="pagination"><button class="button secondary" :disabled="loadingMore" @click="load(true)">{{ loadingMore ? 'Cargando...' : 'Cargar más tareas' }}</button></div>
   </section>

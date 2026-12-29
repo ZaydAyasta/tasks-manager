@@ -17,6 +17,7 @@ import TaskChangeDetails from './TaskChangeDetails.vue'
 import MemberSelector from '../projects/MemberSelector.vue'
 import PersonAvatar from '../../shared/components/PersonAvatar.vue'
 import PersonBadges from '../../shared/components/PersonBadges.vue'
+import InfoTip from '../../shared/components/InfoTip.vue'
 
 const props = defineProps({ taskId: String })
 const auth = useAuthStore()
@@ -43,6 +44,9 @@ const paging = ref('')
 const activityCursor = ref(null)
 const commentCursor = ref(null)
 const subtaskTitle = ref('')
+const addingSubtask = ref(false)
+const subtaskInput = ref(null)
+const addSubtaskButton = ref(null)
 const editingSubtask = ref(null)
 const blockerType = ref('TechnicalIssue')
 const blockerDescription = ref('')
@@ -93,6 +97,7 @@ const canDeleteAttachment = attachment => !projectClosed.value &&
   !(task.value?.status === 'Completed' && needsEvidence.value && attachments.value.length === 1) &&
   (attachment.uploadedBy.id === auth.user?.id || canManage.value)
 const formatFileSize = bytes => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+const activityDate = new Intl.DateTimeFormat('es-PE', { dateStyle: 'medium', timeStyle: 'short' })
 
 async function load() {
   const requestedTaskId = props.taskId
@@ -224,9 +229,21 @@ async function addSubtask() {
   if (!title) return
   subtaskFeedback.value = ''
   if (await run(() => tasksService.createSubtask(task.value.id, title, task.value.version))) {
-    subtaskTitle.value = ''
     subtaskFeedback.value = `Subtarea añadida: ${title}.`
+    await closeSubtaskForm()
   }
+}
+async function openSubtaskForm() {
+  addingSubtask.value = true
+  subtaskFeedback.value = ''
+  await nextTick()
+  subtaskInput.value?.focus()
+}
+async function closeSubtaskForm() {
+  addingSubtask.value = false
+  subtaskTitle.value = ''
+  await nextTick()
+  addSubtaskButton.value?.focus()
 }
 async function saveSubtask() {
   const draft = editingSubtask.value
@@ -286,7 +303,7 @@ watch(() => props.taskId, () => {
   task.value = null; error.value = ''; editModal.value = false; editingComment.value = null
   selectedFile.value = null; moveStageId.value = ''; dependencyTaskId.value = ''; commentContent.value = ''; subtaskTitle.value = ''; blockerDescription.value = ''
   changes.value = []; changesCursor.value = null; changesError.value = ''; loadingChanges.value = false
-  feedback.value = ''; subtaskFeedback.value = ''; editingSubtask.value = null
+  feedback.value = ''; subtaskFeedback.value = ''; editingSubtask.value = null; addingSubtask.value = false
   panelOpen.value = false; selectedChange.value = null; handledChangeId = null; correctionModal.value = false
   load()
 }, { immediate: true })
@@ -349,13 +366,13 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
           <p v-else class="muted">Sin responsables asignados.</p>
           <MemberSelector v-if="canManage" :users="availableAssigneeMembers" :members="task.assignees.map(item => ({ ...item, userId: item.id }))" :submitting="busy" action-label="Asignar responsable" @add="assignResponsible" />
         </section>
-        <section class="detail-section">
-          <header><h2>Subtareas <small>{{ task.subtaskProgress.completed }}/{{ task.subtaskProgress.total }}</small></h2></header>
-          <form v-if="mutable" class="compact-form" @submit.prevent="addSubtask">
-            <input v-model="subtaskTitle" aria-label="Nueva subtarea" maxlength="300" placeholder="Añadir subtarea" required /><button class="button secondary" :disabled="busy">Añadir</button>
-          </form>
+        <section class="detail-section task-subtasks">
+          <header class="task-help-heading">
+            <h2>Subtareas <small v-if="task.subtaskProgress.total">{{ task.subtaskProgress.completed }} de {{ task.subtaskProgress.total }}</small></h2>
+            <InfoTip label="¿Qué son las subtareas?" text="Son pasos pequeños dentro de esta tarea. Márcalos a medida que avances." />
+          </header>
           <p v-if="subtaskFeedback" class="task-action-feedback" role="status">{{ subtaskFeedback }}</p>
-          <ul class="check-list">
+          <ul v-if="subtasks.length" class="check-list">
             <li v-for="item in subtasks" :key="item.id">
               <input v-if="mutable" type="checkbox" :aria-label="`Completar subtarea ${item.title}`" :checked="item.isCompleted" :disabled="busy" @change="run(() => tasksService.subtaskAction(task.id, item.id, item.isCompleted ? 'reopen' : 'complete', task.version))" />
               <form v-if="mutable && editingSubtask?.id === item.id" class="compact-form subtask-editor" @submit.prevent="saveSubtask">
@@ -368,11 +385,18 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
                 <button v-if="mutable" type="button" class="text-button" :aria-label="`Editar subtarea ${item.title}`" :disabled="busy" @click="editingSubtask = { id: item.id, title: item.title }">Editar</button>
               </template>
               <button v-if="mutable" class="text-button danger" :disabled="busy" @click="run(() => tasksService.deleteSubtask(task.id, item.id, task.version))">Eliminar</button>
-            </li><li v-if="!subtasks.length" class="muted">No hay subtareas.</li>
+            </li>
           </ul>
+          <p v-else class="muted">Sin subtareas.</p>
+          <form v-if="mutable && addingSubtask" class="compact-form subtask-add-form" @submit.prevent="addSubtask">
+            <input ref="subtaskInput" v-model="subtaskTitle" aria-label="Nueva subtarea" maxlength="300" placeholder="Título de la subtarea" required />
+            <button class="button primary" :disabled="busy || !subtaskTitle.trim()">Añadir</button>
+            <button type="button" class="button secondary" :disabled="busy" @click="closeSubtaskForm">Cancelar</button>
+          </form>
+          <button v-else-if="mutable" ref="addSubtaskButton" type="button" class="button secondary subtask-add-button" :disabled="busy" @click="openSubtaskForm">+ Añadir subtarea</button>
         </section>
         <section class="detail-section">
-          <header><h2>Bloqueos</h2></header>
+          <header class="task-help-heading"><h2>Bloqueos</h2><InfoTip label="¿Qué es un bloqueo?" text="Reporta aquí algo que te impide avanzar, como un archivo que falta." /></header>
           <div v-if="activeBlockers.length" class="blocker-list"><article v-for="blocker in activeBlockers" :key="blocker.id"><b>{{ blockerLabels[blocker.type] || 'Otro' }}</b><p>{{ blocker.description }}</p><button v-if="mutable" class="text-button" :disabled="busy" @click="run(() => tasksService.resolveBlocker(task.id, blocker.id, task.version))">Resolver</button></article></div>
           <p v-else class="muted">No hay bloqueos activos.</p>
           <form v-if="mutable" class="blocker-form" @submit.prevent="run(async () => { await tasksService.reportBlocker(task.id, blockerType, blockerDescription, task.version); blockerDescription = '' })">
@@ -381,11 +405,10 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
           </form>
         </section>
         <section class="detail-section">
-          <header><h2>Dependencias</h2></header>
-          <p class="muted">Los prerrequisitos deben estar completados para iniciar, revisar o completar esta tarea.</p>
+          <header class="task-help-heading"><h2>Dependencias</h2><InfoTip label="¿Qué es una dependencia?" text="Es otra tarea que debe completarse primero para poder iniciar, enviar a revisión o completar esta tarea." /></header>
           <ul class="link-list"><li v-for="item in dependencies" :key="item.id"><RouterLink :to="`/tasks/${item.dependsOnTask.id}`">{{ item.dependsOnTask.title }}</RouterLink><Badges :value="item.dependsOnTask.status" /><button v-if="mutable" class="text-button danger" :disabled="busy" @click="removeDependency(item)">Quitar</button></li><li v-if="!dependencies.length" class="muted">No depende de otras tareas.</li></ul>
           <form v-if="mutable" class="admin-form" @submit.prevent="addDependency">
-            <label>Prerrequisito<select v-model="dependencyTaskId" required><option value="">Selecciona una tarea</option><option v-for="item in availableDependencies" :key="item.id" :value="item.id">{{ item.title }}</option></select></label>
+            <label>Tarea que debe terminar primero<select v-model="dependencyTaskId" required><option value="">Selecciona una tarea</option><option v-for="item in availableDependencies" :key="item.id" :value="item.id">{{ item.title }}</option></select></label>
             <button class="button secondary" :disabled="busy || !dependencyTaskId">Agregar dependencia</button>
           </form>
           <h3 v-if="dependents.length">Tareas que dependen de esta</h3>
@@ -401,12 +424,32 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
         <section class="detail-section comments">
           <header><h2>Comentarios</h2></header>
           <form v-if="!projectClosed" class="comment-form" @submit.prevent="comment"><textarea v-model="commentContent" maxlength="4000" aria-label="Nuevo comentario" placeholder="Escribe una actualización para el equipo" required /><button class="button primary" :disabled="busy">Comentar</button></form>
-          <ol class="comment-list"><li v-for="item in comments" :key="item.id"><header><b>{{ item.author.fullName }}</b><small>{{ new Date(item.createdAt).toLocaleString('es-PE') }} <em v-if="item.isEdited">Editado</em></small></header><textarea v-if="editingComment?.id === item.id" v-model="editingComment.content" aria-label="Editar comentario" maxlength="4000" /><p v-else>{{ item.content }}</p><div v-if="canDeleteComment(item)"><button v-if="item.author.id === auth.user?.id" class="text-button" @click="editingComment = { ...item }">Editar</button><button v-if="editingComment?.id === item.id" class="text-button" :disabled="busy" @click="updateComment(item)">Guardar</button><button class="text-button danger" :disabled="busy" @click="run(() => commentsService.remove(task.id, item.id))">Eliminar</button></div></li><li v-if="!comments.length" class="muted">Aún no hay comentarios.</li></ol>
+          <ol class="comment-list">
+            <li v-for="item in comments" :key="item.id">
+              <header class="comment-author">
+                <PersonAvatar :person="item.author" :project-id="task.projectId" />
+                <div><strong>{{ item.author.fullName }}</strong><p class="comment-meta"><time :datetime="item.createdAt">{{ activityDate.format(new Date(item.createdAt)) }}</time><span v-if="item.isEdited">Editado</span></p></div>
+              </header>
+              <textarea v-if="editingComment?.id === item.id" v-model="editingComment.content" aria-label="Editar comentario" maxlength="4000" />
+              <p v-else>{{ item.content }}</p>
+              <div v-if="canDeleteComment(item)" class="comment-actions">
+                <template v-if="editingComment?.id === item.id">
+                  <button type="button" class="button secondary" :disabled="busy || !editingComment.content.trim()" @click="updateComment(item)">Guardar</button>
+                  <button type="button" class="button secondary" :disabled="busy" @click="editingComment = null">Cancelar</button>
+                </template>
+                <template v-else>
+                  <button v-if="item.author.id === auth.user?.id" type="button" class="button secondary" :disabled="busy" @click="editingComment = { ...item }">Editar</button>
+                  <button type="button" class="button secondary danger" :disabled="busy" @click="run(() => commentsService.remove(task.id, item.id))">Eliminar</button>
+                </template>
+              </div>
+            </li>
+            <li v-if="!comments.length" class="muted">Aún no hay comentarios.</li>
+          </ol>
           <button v-if="commentCursor" class="button secondary" :disabled="Boolean(paging)" @click="loadMore('comments')">{{ paging === 'comments' ? 'Cargando...' : 'Cargar más comentarios' }}</button>
         </section>
         <section class="detail-section activity">
           <header><h2>Historial de la tarea</h2></header>
-          <ol><li v-for="item in activity" :key="item.id"><span class="activity-dot"></span><div><b>{{ item.actor.fullName }}</b> {{ activityLabels[item.activityType] || 'actualizó el trabajo' }}<small>{{ new Date(item.occurredAt).toLocaleString('es-PE') }}</small></div></li><li v-if="!activity.length" class="muted">Aún no hay actividad registrada.</li></ol>
+          <ol><li v-for="item in activity" :key="item.id"><PersonAvatar :person="item.actor" :project-id="task.projectId" :size="28" /><div><b>{{ item.actor.fullName }}</b> {{ activityLabels[item.activityType] || 'actualizó el trabajo' }}<time class="task-history-date" :datetime="item.occurredAt">{{ activityDate.format(new Date(item.occurredAt)) }}</time></div></li><li v-if="!activity.length" class="muted">Aún no hay actividad registrada.</li></ol>
           <button v-if="activityCursor" class="button secondary" :disabled="Boolean(paging)" @click="loadMore('activity')">{{ paging === 'activity' ? 'Cargando...' : 'Cargar más actividad' }}</button>
         </section>
       </div>
@@ -434,6 +477,19 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
 .task-requirements-card:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
 .task-action-feedback { padding: 8px 12px; margin-block: 8px; border-radius: 8px; background: var(--inset); color: var(--heading); }
 .subtask-editor { flex: 1; flex-wrap: wrap; }
+.task-subtasks { align-self: start; }
+.detail-section .task-help-heading { position: relative; justify-content: flex-start; gap: 2px; margin-bottom: 8px; }
+.subtask-add-form { flex-wrap: wrap; }
+.subtask-add-form input { min-width: 12ch; }
+.subtask-add-form, .subtask-add-button { margin-top: 8px; }
+.comment-list .comment-author { justify-content: flex-start; align-items: center; gap: 10px; }
+.comment-list .comment-author strong { overflow-wrap: anywhere; }
+.comment-list .comment-meta, .task-history-date { color: var(--muted); font-size: .875rem; line-height: 1.4; }
+.comment-list .comment-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 3px 0 0; }
+.comment-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.comment-actions button { min-height: 44px; }
+.comment-actions .danger { color: var(--red); }
+.task-history-date { display: block; margin-top: 3px; }
 .task-assignees { list-style: none; margin: 0; padding: 0; }
 .task-assignees li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 8px; border-bottom: 1px solid var(--line); }
 .task-assignee-person { display: flex; align-items: center; gap: 8px; flex: 1; overflow-wrap: anywhere; }

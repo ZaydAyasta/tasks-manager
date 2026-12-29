@@ -14,7 +14,7 @@ using Nakama.Api.Modules.Notifications.Domain;
 
 namespace Nakama.Api.Modules.Tasks.Features;
 
-public sealed record CommentAuthorResponse(Guid Id, string FullName);
+public sealed record CommentAuthorResponse(Guid Id, string FullName, Guid? AvatarVersion = null);
 public sealed record TaskCommentResponse(Guid Id, string Content, CommentAuthorResponse Author, DateTimeOffset CreatedAt, DateTimeOffset? UpdatedAt, bool IsEdited);
 public sealed record TaskCommentFeedResponse(IReadOnlyList<TaskCommentResponse> Items, string? NextCursor);
 public sealed record WriteTaskCommentRequest(string? Content);
@@ -76,7 +76,7 @@ internal static class TaskCommentsEndpoints
         var comment = await db.TaskComments.SingleOrDefaultAsync(x => x.Id == commentId && x.TaskId == taskId, ct); if (comment is null) return Problem("comment-not-found", "No existe el comentario.", 404); if (comment.AuthorUserId != current.UserId && !await CurrentUserAccess.IsActiveAdminAsync(db, current, ct)) return Problem("comment-forbidden", "No puedes eliminar este comentario.", 403);
         db.TaskComments.Remove(comment); activity.Record(task.ProjectId, task.Id, ActivityType.CommentDeleted, new { commentId }); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return Results.NoContent();
     }
-    private static TaskCommentResponse Response(TaskComment comment, User author) => new(comment.Id, comment.Content, new(author.Id, author.FullName), comment.CreatedAt, comment.UpdatedAt, comment.IsEdited);
+    private static TaskCommentResponse Response(TaskComment comment, User author) => new(comment.Id, comment.Content, new(author.Id, author.FullName, author.AvatarVersion), comment.CreatedAt, comment.UpdatedAt, comment.IsEdited);
     private static string Encode(DateTimeOffset createdAt, Guid id) => Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new Cursor(createdAt, id))));
     private static Cursor? Decode(string? cursor) { if (string.IsNullOrWhiteSpace(cursor)) return null; try { return JsonSerializer.Deserialize<Cursor>(Encoding.UTF8.GetString(Convert.FromBase64String(cursor))); } catch (Exception e) when (e is FormatException or JsonException) { return null; } }
     private sealed record Cursor(DateTimeOffset CreatedAt, Guid Id);
