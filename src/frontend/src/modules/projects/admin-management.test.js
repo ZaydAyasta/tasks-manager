@@ -38,7 +38,23 @@ describe('admin project management', () => {
     expect(router.currentRoute.value.fullPath).toBe('/projects/created?tab=summary')
     view.unmount()
   })
-  it('does not show member management actions to a Collaborator', () => { const wrapper = mount(ProjectMembersPanel, { props: { members: [{ userId: '1', fullName: 'Ana', email: 'ana@nakama.test', role: 'Member' }], users: [], canManage: false } }); expect(wrapper.text()).not.toContain('Agregar'); expect(wrapper.text()).not.toContain('Quitar') })
+  it('shows the project lead and members to both roles and reserves management actions for Admin', async () => {
+    const lead = { userId: '1', fullName: 'Ana Torres', email: 'ana@nakama.test', role: 'Owner' }
+    const member = { userId: '2', fullName: 'Diego Ramos', email: 'diego@nakama.test', role: 'Member' }
+    const view = mount(ProjectMembersPanel, { props: { members: [member, lead], canManage: false } })
+
+    expect(view.get('[aria-labelledby="project-lead-title"]').text()).toContain('Ana Torres')
+    expect(view.get('[aria-labelledby="project-members-title"]').text()).toContain('Diego Ramos')
+    expect(view.findComponent(MemberSelector).exists()).toBe(false)
+    expect(view.find('button').exists()).toBe(false)
+
+    await view.setProps({ canManage: true })
+    expect(view.findComponent(MemberSelector).exists()).toBe(true)
+    expect(view.find('[aria-label="Quitar a Ana Torres del proyecto"]').exists()).toBe(false)
+    await view.get('[aria-label="Quitar a Diego Ramos del proyecto"]').trigger('click')
+    expect(view.emitted('remove')).toEqual([[member]])
+    view.unmount()
+  })
   it('filters users that are already project members', () => { const wrapper = mount(MemberSelector, { props: { users: [{ id: 'a', fullName: 'Ana', email: 'a@test', isActive: true }, { id: 'b', fullName: 'Bruno', email: 'b@test', isActive: true }], members: [{ userId: 'a' }] } }); expect(wrapper.text()).not.toContain('Ana'); expect(wrapper.text()).toContain('Bruno') })
   it('passes the normalized create-project payload to the service', async () => { const payload = projectPayload({ name: ' Plataforma ', description: ' Trabajo ', startDate: '2026-01-01', endDate: '' }); await projectsService.create(payload); expect(projectsService.create).toHaveBeenCalledWith({ name: 'Plataforma', description: 'Trabajo', startDate: '2026-01-01', endDate: null }) })
   it('reports and refreshes after a version conflict', async () => { const refresh = vi.fn(); const setError = vi.fn(); await runAdminMutation(() => Promise.reject({ status: 409, problem: { type: 'https://nakama/errors/project-version-conflict' } }), refresh, setError); expect(setError).toHaveBeenCalledWith('El proyecto cambió mientras lo editabas. Recargamos la información.'); expect(refresh).toHaveBeenCalledTimes(1) })
