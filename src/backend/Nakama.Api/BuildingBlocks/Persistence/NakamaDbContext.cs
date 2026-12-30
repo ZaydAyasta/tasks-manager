@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Nakama.Api.Modules.Activity.Domain;
+using Nakama.Api.Modules.Correspondence;
 using Nakama.Api.Modules.Identity.Domain;
 using Nakama.Api.Modules.Projects.Domain;
 using Nakama.Api.Modules.Tasks.Domain;
@@ -30,6 +31,12 @@ public sealed class NakamaDbContext(DbContextOptions<NakamaDbContext> options) :
     internal DbSet<DesktopSubscription> DesktopSubscriptions => Set<DesktopSubscription>();
     internal DbSet<DesktopDelivery> DesktopDeliveries => Set<DesktopDelivery>();
     public DbSet<ActivityLog> ActivityLogs => Set<ActivityLog>();
+    internal DbSet<ProjectMail> ProjectMail => Set<ProjectMail>();
+    internal DbSet<MailPermission> MailPermissions => Set<MailPermission>();
+    internal DbSet<MailAttachment> MailAttachments => Set<MailAttachment>();
+    internal DbSet<MailObservation> MailObservations => Set<MailObservation>();
+    internal DbSet<MailDispatch> MailDispatches => Set<MailDispatch>();
+    internal DbSet<MailHistory> MailHistory => Set<MailHistory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

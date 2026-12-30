@@ -7,6 +7,7 @@ import { notificationsService } from './notifications.service'
 import { useNotificationsStore } from './notifications.store'
 import { appendUnique } from '../../shared/presentation'
 import DesktopNotificationSettings from './DesktopNotificationSettings.vue'
+import { mailPath } from '../correspondence/mail-ui'
 
 const router = useRouter()
 const notificationsStore = useNotificationsStore()
@@ -88,7 +89,9 @@ async function openNotification(notification) {
       notification.isRead = true
     }
 
-    if (notification.taskId) {
+    if (notification.type === 'MailAssigned' && notification.projectId && notification.metadata?.mailId) {
+      await router.push(mailPath(notification.projectId, notification.metadata.mailId))
+    } else if (notification.taskId) {
       const path = `/tasks/${notification.taskId}`
       const change = notification.metadata?.activityId
       await router.push(change ? { path, query: { change } } : path)

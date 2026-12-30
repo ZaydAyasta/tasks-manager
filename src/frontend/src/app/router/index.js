@@ -12,6 +12,7 @@ import BasicStateView from '../../shared/components/BasicStateView.vue'
 import NotFoundView from '../../shared/components/NotFoundView.vue'
 import UsersView from '../../modules/users/UsersView.vue'
 import AccountView from '../../modules/auth/AccountView.vue'
+import CorrespondenceView from '../../modules/correspondence/CorrespondenceView.vue'
 
 export const routes = [
   { path: '/login', component: LoginView, meta: { guest: true, title: 'Iniciar sesión' } },
@@ -25,6 +26,13 @@ export const routes = [
       { path: 'dashboard', component: DashboardView, meta: { requiresAuth: true, roles: ['Admin'], title: 'Resumen' } },
       { path: 'projects', component: ProjectsView, meta: { requiresAuth: true, title: 'Proyectos' } },
       { path: 'projects/:projectId', component: ProjectBoardView, props: true, meta: { requiresAuth: true, title: 'Proyecto' } },
+      { path: 'projects/:projectId/correos', component: CorrespondenceView, props: true, meta: { title: 'Correos' } },
+      { path: 'projects/:projectId/correos/nuevo', component: CorrespondenceView,
+        props: route => ({ projectId: route.params.projectId, view: 'register' }), meta: { title: 'Registrar correo' } },
+      { path: 'projects/:projectId/correos/:mailId', component: CorrespondenceView,
+        props: route => ({ ...route.params, view: 'detail' }), meta: { title: 'Detalle del correo' } },
+      { path: 'projects/:projectId/observaciones', component: CorrespondenceView,
+        props: route => ({ projectId: route.params.projectId, view: 'observations' }), meta: { title: 'Observaciones' } },
       { path: 'tasks/:taskId', component: TaskDetailView, props: true, meta: { requiresAuth: true, title: 'Detalle de la tarea' } },
       { path: 'my-work', component: MyWorkView, meta: { requiresAuth: true, title: 'Mi trabajo' } },
       { path: 'notifications', component: NotificationsView, meta: { requiresAuth: true, title: 'Notificaciones' } },

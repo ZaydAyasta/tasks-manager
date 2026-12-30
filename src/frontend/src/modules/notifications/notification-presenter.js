@@ -15,6 +15,7 @@ const FALLBACK_TASK = 'una tarea'
 
 export function presentNotification(notification) {
   const actor = notification.actor?.fullName || SYSTEM_ACTOR
+  if (notification.type === 'MailAssigned') return `${actor} te asignó el correo “${notification.metadata?.mailSubject || 'Sin asunto'}”`
   const taskTitle = notification.metadata?.taskTitle || FALLBACK_TASK
   const template = messages[notification.type]
 
@@ -34,5 +35,6 @@ export const notificationPreferenceLabels = {
   TaskCompleted: 'Tareas completadas',
   BlockerReported: 'Bloqueos reportados',
   BlockerResolved: 'Bloqueos resueltos',
-  CommentAdded: 'Comentarios'
+  CommentAdded: 'Comentarios',
+  MailAssigned: 'Asignaciones de correo'
 }

@@ -1,17 +1,26 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { projectViewLocation } from './project-view-location'
+import { mailPath, observationsPath } from '../correspondence/mail-ui'
+import { mailService } from '../correspondence/mail.service'
 
 const props = defineProps({ project: { type: Object, required: true } })
 const route = useRoute()
+const canRegister = ref(false)
 
 const lead = computed(() => props.project.members?.find(member => member.role === 'Owner')?.fullName)
 const links = [
   { tab: 'board', title: 'Tablero de tareas', description: 'Ve las tareas organizadas por etapas.' },
   { tab: 'members', title: 'Equipo', description: 'Consulta quién participa en el proyecto.' },
-  { tab: 'activity', title: 'Historial', description: 'Consulta qué cambió, quién lo hizo y cuándo.' }
+  { tab: 'mail', title: 'Correos', description: 'Consulta los correos, quién responde y en qué plazo.', path: mailPath },
+  { tab: 'observations', title: 'Observaciones', description: 'Encuentra lo que queda por atender de cada correo.', path: observationsPath }
 ]
+
+onMounted(async () => {
+  try { canRegister.value = (await mailService.context(props.project.id)).canRegister }
+  catch { /* The correspondence list reports access and loading errors. */ }
+})
 </script>
 
 <template>
@@ -19,12 +28,13 @@ const links = [
     <header class="overview-header">
       <h2 id="project-overview-title">Resumen del proyecto</h2>
       <p><span>Responsable</span> <strong>{{ lead || 'Sin responsable registrado' }}</strong></p>
+      <RouterLink v-if="canRegister" class="button secondary" :to="mailPath(project.id, 'nuevo')">Registrar correo</RouterLink>
     </header>
 
     <ul class="overview-links">
       <li v-for="link in links" :key="link.tab">
         <RouterLink
-          :to="projectViewLocation(project.id, link.tab, route.query)"
+          :to="link.path ? link.path(project.id) : projectViewLocation(project.id, link.tab, route.query)"
           class="overview-link"
           :class="{ 'overview-link-primary': link.tab === 'board' }"
         >
@@ -34,6 +44,7 @@ const links = [
         </RouterLink>
       </li>
     </ul>
+    <RouterLink :to="projectViewLocation(project.id, 'activity', route.query)" class="overview-history">Historial del proyecto</RouterLink>
   </section>
 </template>
 
@@ -120,5 +131,12 @@ const links = [
 .overview-link:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
+}
+
+.overview-history {
+  width: fit-content;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 </style>

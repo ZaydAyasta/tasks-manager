@@ -4,6 +4,19 @@ namespace Nakama.Api.Modules.Tasks.Features;
 
 internal static class AttachmentFormat
 {
+    private static readonly Dictionary<string, string[]> Allowed = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["application/pdf"] = [".pdf"],
+        ["image/png"] = [".png"],
+        ["image/jpeg"] = [".jpg", ".jpeg"],
+        ["text/plain"] = [".txt"],
+        ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = [".docx"],
+        ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = [".xlsx"]
+    };
+
+    public static bool Accepts(string contentType, string extension) =>
+        Allowed.TryGetValue(contentType, out var extensions) && extensions.Contains(extension);
+
     public static async Task<bool> MatchesAsync(Stream stream, string extension, CancellationToken ct)
     {
         if (extension == ".txt") return true;

@@ -2,24 +2,32 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-const { auth, projects, stages, users } = vi.hoisted(() => ({
+const { auth, projects, stages, users, correspondence } = vi.hoisted(() => ({
   auth: { isAdmin: true },
   projects: Object.fromEntries(['get', 'stages', 'tasks', 'members', 'activity'].map(key => [key, vi.fn()])),
   stages: { projectMembers: vi.fn() },
-  users: { list: vi.fn() }
+  users: { list: vi.fn() },
+  correspondence: { context: vi.fn() }
 }))
 vi.mock('../../app/stores/auth.store', () => ({ useAuthStore: () => auth }))
 vi.mock('./projects.service', () => ({ projectsService: projects }))
 vi.mock('./stages.service', () => ({ stagesService: stages }))
 vi.mock('./users.service', () => ({ usersService: users }))
+vi.mock('../correspondence/mail.service', () => ({ mailService: correspondence }))
 import ProjectBoardView from './ProjectBoardView.vue'
 
 const tab = (view, label) => view.findAll('.local-tabs button').find(button => button.text() === label)
 
 async function render(url) {
+  const placeholder = { template: '<div />' }
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/projects/:projectId', component: ProjectBoardView }, { path: '/projects', component: { template: '<div />' } }]
+    routes: [
+      { path: '/projects/:projectId', component: ProjectBoardView },
+      { path: '/projects', component: placeholder },
+      { path: '/projects/:projectId/correos/:mailId?', component: placeholder },
+      { path: '/projects/:projectId/observaciones', component: placeholder }
+    ]
   })
   await router.push(url)
   await router.isReady()
@@ -38,6 +46,7 @@ beforeEach(() => {
   projects.activity.mockResolvedValue({ items: [], nextCursor: null })
   stages.projectMembers.mockResolvedValue({})
   users.list.mockResolvedValue([])
+  correspondence.context.mockResolvedValue({ canRegister: false })
 })
 
 it('opens a direct history link and loads management data only when its tab is selected', async () => {
@@ -81,7 +90,8 @@ it('opens the summary for a collaborator and links to the existing project views
   const overview = view.get('[aria-labelledby="project-overview-title"]')
   expect(overview.text()).toContain('Ana Torres')
   expect(overview.findAll('a').map(link => link.attributes('href'))).toEqual([
-    '/projects/project', '/projects/project?tab=members', '/projects/project?tab=activity'
+    '/projects/project', '/projects/project?tab=members', '/projects/project/correos',
+    '/projects/project/observaciones', '/projects/project?tab=activity'
   ])
   expect(projects.tasks).not.toHaveBeenCalled()
 
@@ -91,5 +101,12 @@ it('opens the summary for a collaborator and links to the existing project views
   expect(tab(view, 'Tablero').attributes('aria-pressed')).toBe('true')
   expect(view.text()).toContain('Etapa A')
   expect(users.list).not.toHaveBeenCalled()
+  view.unmount()
+})
+
+it('offers direct mail registration from the overview when the project grants it', async () => {
+  correspondence.context.mockResolvedValue({ canRegister: true })
+  const { view } = await render('/projects/project?tab=summary')
+  expect(view.get('a[href="/projects/project/correos/nuevo"]').text()).toBe('Registrar correo')
   view.unmount()
 })

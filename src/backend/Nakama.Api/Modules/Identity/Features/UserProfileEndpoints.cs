@@ -13,12 +13,11 @@ internal sealed record UpdateUserAreasRequest(string[]? Areas);
 internal static class UserProfileEndpoints
 {
     internal const int MaxPhotoBytes = 512 * 1024;
-    private static readonly string[] Areas = ["Ingeniería", "TI", "Recursos Humanos", "Gerencia", "Control Documentario", "Logística", "Contabilidad", "Planificación"];
     private static ReadOnlySpan<byte> PngSignature => [137, 80, 78, 71, 13, 10, 26, 10];
 
     internal static void MapEndpoints(IEndpointRouteBuilder app, RouteGroupBuilder admin)
     {
-        admin.MapGet("/areas", () => Results.Ok(Areas));
+        admin.MapGet("/areas", () => Results.Ok(UserAreas.All));
         admin.MapPut("/{userId:guid}/areas", UpdateAreasAsync);
 
         var group = app.MapGroup("/api").WithTags("Profiles").RequireAuthorization(Policies.AuthenticatedUser);
@@ -30,11 +29,11 @@ internal static class UserProfileEndpoints
 
     private static async Task<IResult> UpdateAreasAsync(Guid userId, UpdateUserAreasRequest request, NakamaDbContext db, IClock clock, CancellationToken ct)
     {
-        if (request.Areas is not { } areas || areas.Length > Areas.Length || areas.Any(area => !Areas.Contains(area)))
+        if (request.Areas is not { } areas || areas.Length > UserAreas.All.Length || areas.Any(area => !UserAreas.All.Contains(area)))
             return Results.Problem(title: "Selecciona áreas del catálogo.", statusCode: 400);
         var user = await db.Users.SingleOrDefaultAsync(item => item.Id == userId, ct);
         if (user is null) return Results.NotFound();
-        user.SetAreas(Areas.Where(areas.Contains).ToArray(), clock);
+        user.SetAreas(UserAreas.All.Where(areas.Contains).ToArray(), clock);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateConcurrencyException) { return Results.Problem(title: "La cuenta cambió. Vuelve a cargarla.", statusCode: 409); }
         return Results.NoContent();

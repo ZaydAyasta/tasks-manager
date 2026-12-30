@@ -56,7 +56,8 @@ internal sealed class AttachmentCleanupWorker(
 
             try
             {
-                if (!await db.TaskAttachments.AnyAsync(item => item.StoredFileName == job.StoredFileName, ct))
+                if (!await db.TaskAttachments.AnyAsync(item => item.StoredFileName == job.StoredFileName, ct) &&
+                    !await db.MailAttachments.AnyAsync(item => item.StoredFileName == job.StoredFileName, ct))
                     await storage.DeleteAsync(job.StoredFileName, ct);
 
                 await row.Where(item => item.DueAt == lease).ExecuteDeleteAsync(ct);

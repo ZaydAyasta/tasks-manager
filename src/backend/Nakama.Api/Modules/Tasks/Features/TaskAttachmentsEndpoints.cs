@@ -17,15 +17,6 @@ public sealed record TaskAttachmentResponse(Guid Id, string FileName, string Con
 
 internal static class TaskAttachmentsEndpoints
 {
-    private static readonly Dictionary<string, string[]> Allowed = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["application/pdf"] = [".pdf"],
-        ["image/png"] = [".png"],
-        ["image/jpeg"] = [".jpg", ".jpeg"],
-        ["text/plain"] = [".txt"],
-        ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"] = [".docx"],
-        ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = [".xlsx"]
-    };
     public static void MapEndpoints(IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/tasks").WithTags("Task Attachments").RequireAuthorization(Policies.AuthenticatedUser);
@@ -52,7 +43,7 @@ internal static class TaskAttachmentsEndpoints
         if (string.IsNullOrWhiteSpace(original) || original.Length > 260 || original.Any(char.IsControl))
             return Problem("attachment-file-name-invalid", "El nombre del archivo debe tener entre 1 y 260 caracteres válidos.", 400);
         var extension = Path.GetExtension(original).ToLowerInvariant();
-        if (!Allowed.TryGetValue(file.ContentType, out var extensions) || !extensions.Contains(extension))
+        if (!AttachmentFormat.Accepts(file.ContentType, extension))
             return Problem("attachment-file-type-not-allowed", "Este tipo de archivo no está permitido.", 400);
 
         var stored = $"{Guid.NewGuid():N}{extension}";
