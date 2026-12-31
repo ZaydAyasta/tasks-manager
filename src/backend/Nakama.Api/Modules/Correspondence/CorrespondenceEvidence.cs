@@ -9,7 +9,7 @@ internal sealed partial class CorrespondenceService
 {
     private sealed record ObservationView(Guid Id, Guid MailId, string MailSubject, string Description, MailPerson Responsible,
         DateOnly DueDate, TimeOnly? DueTime, string Status, Guid? AttachmentId, string? FileName, Guid? TaskId, string? TaskTitle,
-        DateTimeOffset RegisteredAt, MailPerson RegisteredBy, DateTimeOffset? ResolvedAt, MailPerson? ResolvedBy, bool CanResolve);
+        DateTimeOffset RegisteredAt, MailPerson RegisteredBy, DateTimeOffset? ResolvedAt, MailPerson? ResolvedBy, bool CanResolve, ReviewView Validation);
 
     private async Task<IReadOnlyList<ObservationView>> ObservationRows(Guid projectId, Guid? mailId, Scope scope, CancellationToken ct)
     {
@@ -28,6 +28,12 @@ internal sealed partial class CorrespondenceService
                           select new { observation, mail.Subject, user.FullName, Author = author.FullName, ResolvedBy = resolver == null ? null : resolver.FullName,
                               FileName = file == null ? null : file.FileName, TaskTitle = task == null ? null : task.Title }).ToListAsync(ct);
         var now = clock.UtcNow;
+        var rule = await db.MailReviewRules.AsNoTracking().SingleOrDefaultAsync(
+            item => item.ProjectId == projectId && item.Kind == MailRecordKind.Observation, ct);
+        var candidates = rule?.Required == true ? await ReviewCandidates(projectId).ToListAsync(ct) : [];
+        var ids = rows.Select(row => row.observation.Id).ToArray();
+        var reviews = (await ReviewHistory(db.MailReviews.Where(entry => entry.ObservationId.HasValue &&
+            ids.Contains(entry.ObservationId.Value)), ct)).ToLookup(entry => entry.ObservationId);
         return rows.Select(row =>
         {
             var item = row.observation;
@@ -35,7 +41,9 @@ internal sealed partial class CorrespondenceService
                 item.DueDate, item.DueTime, item.Status(now), item.AttachmentId, row.FileName, item.TaskId, row.TaskTitle,
                 item.RegisteredAt, new(item.RegisteredById, row.Author), item.ResolvedAt,
                 item.ResolvedById is Guid resolverId ? new(resolverId, row.ResolvedBy!) : null, scope.Editable && item.ResolvedAt is null &&
-                    (scope.CanReassign || item.ResponsibleId == ActorId));
+                    (scope.CanReassign || item.ResponsibleId == ActorId),
+                RenderReview(scope, rule, candidates, item.RegisteredById, item.ResponsibleId,
+                    item.Version, reviews[item.Id].ToArray()));
         }).ToArray();
     }
 

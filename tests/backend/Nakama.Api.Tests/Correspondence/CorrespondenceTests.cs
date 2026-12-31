@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Nakama.Api.Tests.Correspondence;
 
+[Collection("PostgreSQL correspondence")]
 public sealed class CorrespondenceTests(PostgresApiFactory factory) : IClassFixture<PostgresApiFactory>
 {
     [Fact]

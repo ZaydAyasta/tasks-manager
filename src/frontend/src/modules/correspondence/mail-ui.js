@@ -26,6 +26,13 @@ export const observationStates = {
   Resolved: { label: 'Resuelta', className: 'completed' }
 }
 
+export const reviewStates = {
+  NotRequired: { label: 'Sin validación requerida', className: 'low' },
+  Pending: { label: 'Por validar', className: 'inreview' },
+  ChangesRequested: { label: 'Corrección solicitada', className: 'blocked' },
+  Validated: { label: 'Validado', className: 'completed' }
+}
+
 export const mailEvents = {
   Registered: 'registró el correo',
   Reassigned: 'reasignó el correo',

@@ -89,8 +89,11 @@ async function openNotification(notification) {
       notification.isRead = true
     }
 
-    if (notification.type === 'MailAssigned' && notification.projectId && notification.metadata?.mailId) {
-      await router.push(mailPath(notification.projectId, notification.metadata.mailId))
+    if (['MailAssigned', 'MailReminder', 'MailChangesRequested'].includes(notification.type) && notification.projectId && notification.metadata?.mailId) {
+      const path = mailPath(notification.projectId, notification.metadata.mailId)
+      const hash = notification.type === 'MailReminder' ? '#avisos-correo'
+        : notification.type === 'MailChangesRequested' ? (notification.metadata.observationId ? `#observacion-${notification.metadata.observationId}` : '#validacion-correo') : ''
+      await router.push({ path, hash })
     } else if (notification.taskId) {
       const path = `/tasks/${notification.taskId}`
       const change = notification.metadata?.activityId

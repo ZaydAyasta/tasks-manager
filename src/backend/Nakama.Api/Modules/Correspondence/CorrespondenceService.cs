@@ -104,6 +104,7 @@ internal sealed partial class CorrespondenceService(
             owner = candidates.FirstOrDefault(person => person.IsOwner),
             candidates = candidates.Select(person => new MailPerson(person.Id, person.FullName)),
             permissions = scope.CanConfigure ? candidates.Where(person => !person.IsOwner).ToArray() : [],
+            validation = scope.CanConfigure ? await ValidationSettings(projectId, ct) : null,
             areas = UserAreas.All,
             maxFileSizeBytes = attachments.Value.MaxFileSizeBytes
         });
@@ -129,13 +130,23 @@ internal sealed partial class CorrespondenceService(
                           select new { mail, user.FullName }).Take(limit + 1).ToListAsync(ct);
         var now = clock.UtcNow;
         var page = rows.Take(limit).ToList();
+        var requiresReview = await db.MailReviewRules.AnyAsync(rule => rule.ProjectId == projectId &&
+            rule.Kind == MailRecordKind.Mail && rule.Required, ct);
+        var ids = page.Select(row => row.mail.Id).ToArray();
+        var lastReviews = requiresReview && ids.Length > 0
+            ? await db.MailReviews.AsNoTracking().Where(entry => ids.Contains(entry.MailId) && entry.ObservationId == null)
+                .GroupBy(entry => entry.MailId).Select(group => new
+                {
+                    MailId = group.Key, Last = group.OrderByDescending(entry => entry.Revision).Select(entry => entry.Action).First()
+                }).ToDictionaryAsync(entry => entry.MailId, entry => entry.Last.ToString(), ct)
+            : [];
         return Results.Ok(new
         {
             items = page.Select(row => new
             {
                 row.mail.Id, row.mail.Subject, row.mail.SenderName, row.mail.Area, row.mail.ReceivedAt,
                 row.mail.DueDate, row.mail.DueTime, responsible = new MailPerson(row.mail.ResponsibleId, row.FullName),
-                status = row.mail.ResponseStatus(now)
+                status = row.mail.ResponseStatus(now), validationStatus = ReviewStatus(requiresReview, lastReviews.GetValueOrDefault(row.mail.Id))
             }),
             next = rows.Count > limit ? new { before = page[^1].mail.ReceivedAt, beforeId = page[^1].mail.Id } : null
         });
@@ -184,6 +195,8 @@ internal sealed partial class CorrespondenceService(
             canRespond = scope.Editable && scope.CanRespond(mail, ActorId),
             canAddEvidence = scope.Editable && scope.CanAddEvidence(mail, ActorId),
             attachments = files, dispatches,
+            validation = await MailReviewView(scope, mail, ct),
+            reminders = await ReminderView(scope, mail, ct),
             observations = await ObservationRows(projectId, mailId, scope, ct),
             history = history.Select(entry => new { entry.Event, entry.CreatedAt, entry.Reason, entry.actor,
                 details = entry.Details is null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(entry.Details) })
@@ -260,6 +273,7 @@ internal sealed partial class CorrespondenceService(
             db.ProjectMail.Add(mail);
             Record(mail.Id, "Registered", details: new { responsibleId = responsible.Id, responsible = responsible.FullName });
             await NotifyAssignment(mail, ct);
+            await ScheduleReminders(mail, false, ct);
             return Created(projectId, mail.Id);
         }, ct);
 
@@ -280,6 +294,8 @@ internal sealed partial class CorrespondenceService(
             mail.ResponsibleId = next.Id;
             mail.Version++;
             Record(mail.Id, "Reassigned", request.Reason, new { previousId, previous, nextId = next.Id, next = next.FullName });
+            await ReopenApprovedMail(mail, request.Reason, ct);
+            if (!mail.RespondedAt.HasValue) await ScheduleReminders(mail, true, ct);
             await NotifyAssignment(mail, ct);
             return Results.NoContent();
         }, ct);
@@ -305,6 +321,8 @@ internal sealed partial class CorrespondenceService(
             mail.DueTime = request.DueTime;
             mail.DeadlineUtc = deadline;
             mail.Version++;
+            await ReopenApprovedMail(mail, request.Reason, ct);
+            await ScheduleReminders(mail, false, ct);
             return Results.NoContent();
         }, ct);
 
@@ -330,7 +348,11 @@ internal sealed partial class CorrespondenceService(
                 SentAt = sent.ToUniversalTime(), EvidenceReference = Clean(request.EvidenceReference),
                 EvidenceAttachmentId = request.EvidenceAttachmentId, RegisteredById = ActorId, RegisteredAt = clock.UtcNow
             });
-            if (request.Kind == "Response") mail.RespondedAt = sent.ToUniversalTime();
+            if (request.Kind == "Response")
+            {
+                mail.RespondedAt = sent.ToUniversalTime();
+                await db.MailReminders.Where(job => job.MailId == mail.Id && job.ProcessedAt == null).ExecuteDeleteAsync(ct);
+            }
             mail.Version++;
             Record(mailId, request.Kind == "Response" ? "ResponseRecorded" : "AcknowledgementRecorded");
             return Results.NoContent();

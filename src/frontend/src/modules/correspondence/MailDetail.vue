@@ -6,6 +6,8 @@ import { mailService } from './mail.service'
 import MailActionDialog from './MailActionDialog.vue'
 import MailFilesInput from './MailFilesInput.vue'
 import MailObservations from './MailObservations.vue'
+import MailValidation from './MailValidation.vue'
+import MailReminders from './MailReminders.vue'
 
 const props = defineProps({ projectId: String, mail: Object, context: Object, activeAnchor: String })
 const emit = defineEmits(['refresh'])
@@ -83,6 +85,16 @@ function saved() {
       </div>
     </section>
 
+    <section v-if="mail.validation" id="validacion-correo" tabindex="-1" class="detail-section mail-section mail-anchor"
+      :class="{ 'mail-observation-highlight': activeAnchor === 'validacion-correo' }">
+      <MailValidation :project-id="projectId" :mail-id="mail.id" :review="mail.validation" :text="mail.summary" @reviewed="emit('refresh')" />
+    </section>
+
+    <section v-if="mail.requiresResponse && mail.reminders" id="avisos-correo" tabindex="-1" class="detail-section mail-section mail-anchor"
+      :class="{ 'mail-observation-highlight': activeAnchor === 'avisos-correo' }">
+      <MailReminders :project-id="projectId" :mail="mail" @updated="emit('refresh')" />
+    </section>
+
     <section class="detail-section mail-section">
       <div class="mail-section-heading">
         <h2>Respuesta y acuse</h2>
@@ -126,7 +138,7 @@ function saved() {
         <button v-if="mail.canAddEvidence" class="button secondary" type="button" @click="show('observation')">Añadir observación</button>
       </div>
       <MailObservations :project-id="projectId" :observations="mail.observations" in-mail :busy="busy"
-        :active-anchor="activeAnchor" @download="download" @resolve="resolve" />
+        :active-anchor="activeAnchor" @download="download" @resolve="resolve" @reviewed="emit('refresh')" />
     </section>
 
     <section class="detail-section mail-section">

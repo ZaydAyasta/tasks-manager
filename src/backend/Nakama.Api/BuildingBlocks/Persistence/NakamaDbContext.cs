@@ -37,6 +37,9 @@ public sealed class NakamaDbContext(DbContextOptions<NakamaDbContext> options) :
     internal DbSet<MailObservation> MailObservations => Set<MailObservation>();
     internal DbSet<MailDispatch> MailDispatches => Set<MailDispatch>();
     internal DbSet<MailHistory> MailHistory => Set<MailHistory>();
+    internal DbSet<MailReviewRule> MailReviewRules => Set<MailReviewRule>();
+    internal DbSet<MailReview> MailReviews => Set<MailReview>();
+    internal DbSet<MailReminder> MailReminders => Set<MailReminder>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

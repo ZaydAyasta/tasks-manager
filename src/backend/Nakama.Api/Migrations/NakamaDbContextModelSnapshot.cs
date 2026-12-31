@@ -237,6 +237,12 @@ namespace Nakama.Api.Migrations
                     b.Property<Guid?>("TaskId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.HasKey("Id");
 
                     b.HasIndex("AttachmentId");
@@ -268,6 +274,109 @@ namespace Nakama.Api.Migrations
                     b.HasKey("ProjectMemberId");
 
                     b.ToTable("project_mail_permissions", (string)null);
+                });
+
+            modelBuilder.Entity("Nakama.Api.Modules.Correspondence.MailReminder", b =>
+                {
+                    b.Property<Guid>("MailId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTimeOffset>("DueAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Postponed")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("RecipientId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("MailId", "Kind");
+
+                    b.HasIndex("DueAt")
+                        .HasFilter("\"ProcessedAt\" IS NULL");
+
+                    b.HasIndex("RecipientId");
+
+                    b.ToTable("project_mail_reminders", (string)null);
+                });
+
+            modelBuilder.Entity("Nakama.Api.Modules.Correspondence.MailReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("MailId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ObservationId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PreviousText")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("ObservationId");
+
+                    b.HasIndex("MailId", "ObservationId", "Revision");
+
+                    b.ToTable("project_mail_reviews", (string)null);
+                });
+
+            modelBuilder.Entity("Nakama.Api.Modules.Correspondence.MailReviewRule", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<Guid?>("BackupMemberId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Required")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ValidatorMemberId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ProjectId", "Kind");
+
+                    b.HasIndex("BackupMemberId");
+
+                    b.HasIndex("ValidatorMemberId");
+
+                    b.ToTable("project_mail_review_rules", (string)null);
                 });
 
             modelBuilder.Entity("Nakama.Api.Modules.Correspondence.ProjectMail", b =>
@@ -1357,6 +1466,59 @@ namespace Nakama.Api.Migrations
                         .HasForeignKey("Nakama.Api.Modules.Correspondence.MailPermission", "ProjectMemberId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Nakama.Api.Modules.Correspondence.MailReminder", b =>
+                {
+                    b.HasOne("Nakama.Api.Modules.Correspondence.ProjectMail", null)
+                        .WithMany()
+                        .HasForeignKey("MailId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nakama.Api.Modules.Identity.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Nakama.Api.Modules.Correspondence.MailReview", b =>
+                {
+                    b.HasOne("Nakama.Api.Modules.Identity.Domain.User", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Nakama.Api.Modules.Correspondence.ProjectMail", null)
+                        .WithMany()
+                        .HasForeignKey("MailId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nakama.Api.Modules.Correspondence.MailObservation", null)
+                        .WithMany()
+                        .HasForeignKey("ObservationId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Nakama.Api.Modules.Correspondence.MailReviewRule", b =>
+                {
+                    b.HasOne("Nakama.Api.Modules.Projects.Domain.ProjectMember", null)
+                        .WithMany()
+                        .HasForeignKey("BackupMemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Nakama.Api.Modules.Projects.Domain.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Nakama.Api.Modules.Projects.Domain.ProjectMember", null)
+                        .WithMany()
+                        .HasForeignKey("ValidatorMemberId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Nakama.Api.Modules.Correspondence.ProjectMail", b =>

@@ -1,7 +1,8 @@
 <script setup>
-import { businessDateTime, deadlineText, mailPath, observationStates, observationTarget } from './mail-ui'
+import { businessDateTime, deadlineText, mailPath, observationStates, observationTarget, reviewStates } from './mail-ui'
+import MailValidation from './MailValidation.vue'
 defineProps({ projectId: String, observations: Array, inMail: Boolean, busy: Boolean, activeAnchor: String })
-const emit = defineEmits(['download', 'resolve'])
+const emit = defineEmits(['download', 'resolve', 'reviewed'])
 </script>
 
 <template>
@@ -12,7 +13,11 @@ const emit = defineEmits(['download', 'resolve'])
       :class="{ 'mail-observation-highlight': inMail && activeAnchor === `observacion-${observation.id}` }">
       <div class="mail-section-heading">
         <strong class="mail-text">{{ observation.description }}</strong>
-        <span class="badge" :class="observationStates[observation.status].className">{{ observationStates[observation.status].label }}</span>
+        <div class="action-row">
+          <span class="badge" :class="observationStates[observation.status].className">{{ observationStates[observation.status].label }}</span>
+          <span v-if="!inMail && observation.validation?.status && observation.validation.status !== 'NotRequired'" class="badge"
+            :class="reviewStates[observation.validation.status].className">{{ reviewStates[observation.validation.status].label }}</span>
+        </div>
       </div>
       <p class="muted">{{ observation.responsible.fullName }} · {{ deadlineText(observation.dueDate, observation.dueTime) }}</p>
       <div class="action-row">
@@ -31,6 +36,9 @@ const emit = defineEmits(['download', 'resolve'])
       <p v-if="inMail && observation.resolvedBy" class="muted">
         Resuelta por {{ observation.resolvedBy.fullName }} · {{ businessDateTime(observation.resolvedAt) }}
       </p>
+      <MailValidation v-if="inMail && observation.validation && (observation.validation.status !== 'NotRequired' || observation.validation.history.length)"
+        :project-id="projectId" :mail-id="observation.mailId" :observation-id="observation.id" :review="observation.validation"
+        :text="observation.description" compact @reviewed="emit('reviewed')" />
     </li>
   </ul>
 </template>

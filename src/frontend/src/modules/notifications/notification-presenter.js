@@ -16,6 +16,14 @@ const FALLBACK_TASK = 'una tarea'
 export function presentNotification(notification) {
   const actor = notification.actor?.fullName || SYSTEM_ACTOR
   if (notification.type === 'MailAssigned') return `${actor} te asignó el correo “${notification.metadata?.mailSubject || 'Sin asunto'}”`
+  if (notification.type === 'MailChangesRequested') return `${actor} solicitó una corrección en “${notification.metadata?.mailSubject || 'Sin asunto'}”`
+  if (notification.type === 'MailReminder') {
+    const subject = `“${notification.metadata?.mailSubject || 'Sin asunto'}”`
+    const kind = notification.metadata?.kind
+    if (notification.metadata?.postponed || kind === 'FollowUp') return `Recordatorio personal para responder el correo ${subject}.`
+    if (kind === 'Advance') return `Se acerca el plazo para responder el correo ${subject}.`
+    return `Venció el plazo para responder el correo ${subject}.`
+  }
   const taskTitle = notification.metadata?.taskTitle || FALLBACK_TASK
   const template = messages[notification.type]
 
@@ -36,5 +44,7 @@ export const notificationPreferenceLabels = {
   BlockerReported: 'Bloqueos reportados',
   BlockerResolved: 'Bloqueos resueltos',
   CommentAdded: 'Comentarios',
-  MailAssigned: 'Asignaciones de correo'
+  MailAssigned: 'Asignaciones de correo',
+  MailReminder: 'Avisos de respuesta de correos',
+  MailChangesRequested: 'Correcciones de correspondencia'
 }

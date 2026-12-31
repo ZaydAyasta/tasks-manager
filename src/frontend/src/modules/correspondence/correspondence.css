@@ -41,7 +41,7 @@
 .mail-file-queue p { margin: 2px 0; }
 .mail-observation { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); scroll-margin-top: 90px; }
 .mail-observation-highlight { outline: 2px solid var(--focus); outline-offset: 2px; }
-#resumen-correo { scroll-margin-top: 88px; }
+#resumen-correo, .mail-anchor { scroll-margin-top: 88px; }
 .mail-observation > .button { justify-self: start; }
 .mail-observation a, .mail-history a { color: var(--blue); text-decoration: underline; }
 .mail-history { display: grid; gap: 10px; padding: 0; list-style: none; }
@@ -53,6 +53,9 @@
 .mail-permission { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
 .mail-permission > strong, .mail-permission > p { flex-basis: 100%; }
 .mail-sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+.mail-rule-dialog > section { display: flex; flex-direction: column; max-height: calc(100dvh - 40px); }
+.mail-rule-dialog > section > :is(header, footer) { flex: none; }
+.mail-rule-dialog .modal-body { overflow: auto; overscroll-behavior: contain; }
 @media (max-width: 750px) { .mail-list-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 470px) {
   .mail-fields, .mail-facts { grid-template-columns: minmax(0, 1fr); }
