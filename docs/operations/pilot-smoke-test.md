@@ -6,41 +6,41 @@ Ejecute este checklist después del despliegue, migraciones y backup verificado.
 
 ### Admin
 
-1. Inicie sesión.
-2. Abra Dashboard y confirme que carga.
-3. Cree un proyecto.
-4. Cree etapas.
-5. Agregue un Collaborator al proyecto.
-6. Cree una tarea.
-7. Asigne la tarea al Collaborator.
-8. Confirme que el Collaborator recibe la notificación.
+1. Inicie sesión. ✔️
+2. Abra Dashboard y confirme que carga. ✔️
+3. Cree un proyecto.  "eh, si le doy aca creo un proyecto? (sigue en el dashboard y le da a uno de estado por proyecto)" (despues de explicarle va a Proyectos desde el menu izquierdo pero crearlo fue facil) ✔️
+4. Cree etapas. "etapas? donde esta eso, Ahhhh en tablero de tareas? oh si, alli dice Etapa" ✔️
+5. Agregue un Collaborator al proyecto. ✔️
+6. Cree una tarea. ✔️
+7. Asigne la tarea al Collaborator. "jaja, casi no lo veo, le di bien cierto? Responsables Diego Ramos, pero eso no le da administrador de la tarea?" ✔️ (luego le dio a Iniciar)
+8. Confirme que el Collaborator recibe la notificación. ✔️
 
 ### Collaborator
 
-9. Inicie sesión.
-10. Abra **Mi trabajo** y encuentre la tarea asignada.
-11. Abra el detalle de la tarea.
-12. Iníciela.
-13. Cree una subtarea.
-14. Cree un comentario.
-15. Cargue un adjunto permitido.
-16. Reporte un blocker.
-17. Resuelva el blocker.
-18. Envíe la tarea a revisión.
+9. Inicie sesión. ✔️
+10. Abra **Mi trabajo** y encuentre la tarea asignada. "01 y 05 que es?, aaah las fechas" ✔️
+11. Abra el detalle de la tarea. ✔️
+12. Iníciela. ("ah, ya se inicio? yo creí que iba a cambiar toda la pantalla o asi jaja") ✔️
+13. Cree una subtarea. "le di click y ya? ya se creo la subtarea. para q es, donde la veo, como lo modifico"✔️
+14. Cree un comentario. "se veo un poco feo" ✔️
+15. Cargue un adjunto permitido. ✔️
+16. Reporte un blocker. "eso esta bien.... aunque.... uhm.... siento que le falta algo" ✔️
+17. Resuelva el blocker. "ah, asi noma? jaja. lo de dependencia eso si no debería ns, elejir algo en vez de escribir o si esta bien, ns, tu eres el ingeniero" ✔️
+18. Envíe la tarea a revisión. "y eso que hace? xq sigo en la misma pestaña"✔️
 
 ### Admin y cierre
 
-19. Confirme la notificación de revisión.
-20. Solicite cambios.
-21. Confirme que el Collaborator recibe esa notificación.
-22. Como Collaborator, reenvíe la tarea a revisión.
-23. Como Admin, complete la tarea.
-24. Verifique ActivityLog.
-25. Confirme que Dashboard se actualizó.
-26. Marque y desmarque estado leído/no leído de notificaciones según el flujo disponible.
-27. Descargue el adjunto autenticado.
-28. Compruebe `GET /health/live` y `GET /health/ready`.
-29. Compruebe las restricciones de permisos indicadas abajo.
+19. Confirme la notificación de revisión. ✔️✔️
+20. Solicite cambios. ✔️
+21. Confirme que el Collaborator recibe esa notificación. ✔️ "como sé que ha cambiado, debería salir ns, como remarcado los cambios que no he hecho yo y han hecho otros, si son varios, con sus caritas o fotos de perfil y color, con una animacion si puedes de lo q cambia"
+22. Como Collaborator, reenvíe la tarea a revisión.  ✔️
+23. Como Admin, complete la tarea. ✔️
+24. Verifique ActivityLog. ✔️"es lo de Actividad supongo"
+25. Confirme que Dashboard se actualizó. ✔️
+26. Marque y desmarque estado leído/no leído de notificaciones según el flujo disponible. ✔️
+27. Descargue el adjunto autenticado. ✔️
+28. Compruebe `GET /health/live` y `GET /health/ready`. (esto yo lo hago ✔️)
+29. Compruebe las restricciones de permisos indicadas abajo. (✔️)
 
 ## Gestión de proyectos F1
 
