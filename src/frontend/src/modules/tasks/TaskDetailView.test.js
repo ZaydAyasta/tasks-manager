@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 const { auth, tasks, comments, attachments, projects, route } = vi.hoisted(() => ({
   auth: { isAdmin: false, user: { id: 'member' } },
-  tasks: Object.fromEntries(['get', 'subtasks', 'blockers', 'dependencies', 'dependents', 'activity', 'changes', 'workflow', 'requestChanges', 'addDependency', 'removeDependency', 'createSubtask'].map(key => [key, vi.fn()])),
+  tasks: Object.fromEntries(['get', 'subtasks', 'blockers', 'dependencies', 'dependents', 'activity', 'changes', 'workflow', 'requestChanges', 'addDependency', 'removeDependency', 'createSubtask', 'subtaskAction'].map(key => [key, vi.fn()])),
   route: { query: {} },
   comments: { list: vi.fn(), create: vi.fn() }, attachments: { list: vi.fn() },
   projects: { get: vi.fn(), members: vi.fn(), stages: vi.fn(), tasks: vi.fn() }
@@ -45,9 +45,12 @@ it('keeps subtasks compact and opens their help by pointer, focus or activation'
   auth.isAdmin = true
   const view = render(); await flushPromises()
   const section = view.get('.task-subtasks')
-  const trigger = section.get('button[aria-label="¿Qué son las subtareas?"]')
+  const trigger = section.get('button[aria-label="¿Para qué sirven las subtareas?"]')
   const hint = section.get('[role="tooltip"]')
   expect(trigger.attributes('aria-describedby')).toBe(hint.attributes('id'))
+  expect(hint.get('.info-tip-example').text()).toContain('Preparar informe')
+  expect(hint.get('.info-tip-note').text()).toContain('Marcar un paso no cierra la tarea.')
+  expect(hint.get('.info-tip-note-icon').attributes('aria-hidden')).toBe('true')
   expect(trigger.attributes('aria-expanded')).toBe('false')
   await section.get('.info-tip').trigger('pointerenter', { pointerType: 'mouse' })
   expect(trigger.attributes('aria-expanded')).toBe('true')
@@ -72,6 +75,46 @@ it('keeps subtasks compact and opens their help by pointer, focus or activation'
   expect(section.text()).toContain('Subtarea añadida: Preparar informe.')
   expect(section.find('[aria-label="Nueva subtarea"]').exists()).toBe(false)
   view.unmount()
+})
+
+it('ignores rapid repeated completion and uses a separate action to reopen', async () => {
+  auth.isAdmin = true
+  const step = { id: 'step', title: 'Comprobar firmas', isCompleted: false }
+  tasks.subtasks.mockResolvedValue([step])
+  let finish
+  tasks.subtaskAction.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+  const view = render(); await flushPromises()
+  const checkbox = view.get('input[aria-label="Completar subtarea Comprobar firmas"]')
+  await Promise.all([checkbox.trigger('click'), checkbox.trigger('click'), checkbox.trigger('click')])
+  expect(tasks.subtaskAction).toHaveBeenCalledTimes(1)
+  expect(tasks.subtaskAction).toHaveBeenLastCalledWith('task', 'step', 'complete', 7)
+  tasks.subtasks.mockResolvedValue([{ ...step, isCompleted: true }])
+  finish(); await flushPromises()
+  expect(view.find('input[aria-label="Completar subtarea Comprobar firmas"]').exists()).toBe(false)
+  await view.get('button[aria-label="Reabrir subtarea Comprobar firmas"]').trigger('click')
+  expect(tasks.subtaskAction).toHaveBeenLastCalledWith('task', 'step', 'reopen', 7)
+})
+
+it('keeps old requirements edits in Changes and groups repeated checklist events without discarding them', async () => {
+  const subtasks = [{ id: 'step', title: 'Comprobar firmas' }]
+  tasks.subtasks.mockResolvedValue(subtasks)
+  tasks.changes.mockResolvedValue({ items: [edit], nextCursor: null })
+  tasks.activity.mockResolvedValue({ items: ['SubtaskCompleted', 'SubtaskReopened'].map((activityType, index) => ({
+    id: `event-${index}`, activityType, actor: { id: 'member', fullName: 'Diego Ramos' },
+    occurredAt: `2026-10-22T12:00:0${1 - index}Z`, metadata: { subtaskId: 'step' }
+  })), nextCursor: null })
+  const view = render(); await flushPromises()
+
+  expect(view.get('.task-requirements-card').find('del').exists()).toBe(false)
+  const history = view.get('.activity')
+  expect(history.get('summary').text()).toBe('Ver 2 cambios')
+  expect(history.get('details').attributes('open')).toBeUndefined()
+  expect(history.get('details').findAll('li')).toHaveLength(2)
+  await button(view, 'Cambios · 1').trigger('click')
+  await view.get('aside li button').trigger('click'); await flushPromises()
+  expect(view.get('.task-requirements-card del').text()).toBe('Adjunta el informe')
+  await button(view, 'Volver a los requisitos actuales').trigger('click')
+  expect(view.get('.task-requirements-card').find('del').exists()).toBe(false)
 })
 
 it('opens and closes the change panel and brings the requirement edit into focus', async () => {

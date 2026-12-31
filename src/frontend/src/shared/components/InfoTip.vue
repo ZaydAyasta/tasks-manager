@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, useId, watch } from 'vue'
 
-defineProps({ label: { type: String, required: true }, text: { type: String, required: true } })
+defineProps({ label: { type: String, required: true }, text: { type: String, required: true }, example: String, note: String })
 const descriptionId = useId()
 const root = ref(null)
 const tooltip = ref(null)
@@ -72,7 +72,11 @@ watch(visible, (open, _, onCleanup) => {
       @focus="focus" @blur="focused = false; pinned = false" @click="toggle">
       <span aria-hidden="true">i</span>
     </button>
-    <span v-show="visible" :id="descriptionId" ref="tooltip" class="info-tip-text" :class="{ above }" role="tooltip">{{ text }}</span>
+    <span v-show="visible" :id="descriptionId" ref="tooltip" class="info-tip-text" :class="{ above }" role="tooltip">
+      <span>{{ text }}</span>
+      <span v-if="example" class="info-tip-example"><strong>Ejemplo.</strong> {{ example }}</span>
+      <span v-if="note" class="info-tip-note"><span class="info-tip-note-icon" aria-hidden="true">!</span><span>{{ note }}</span></span>
+    </span>
   </span>
 </template>
 
@@ -83,6 +87,9 @@ watch(visible, (open, _, onCleanup) => {
 .info-tip button:is(:hover, [aria-expanded='true']) span { background: var(--yellow-soft); }
 .info-tip-text { position: absolute; z-index: 2; inset-inline-start: 0; inset-block-start: 100%; width: max-content; max-width: min(100%, 19rem); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--ink); background: var(--paper); box-shadow: 0 5px 18px #10182822; font-size: .9rem; line-height: 1.5; }
 .info-tip-text.above { inset-block: auto 100%; }
+.info-tip-example, .info-tip-note { display: block; margin-top: 8px; }
+.info-tip-note { display: flex; align-items: flex-start; gap: 7px; padding-top: 8px; border-top: 1px solid var(--line); }
+.info-tip-note-icon { display: inline-grid; flex: 0 0 17px; height: 17px; margin-top: 2px; place-items: center; border: 1px solid currentColor; border-radius: 50%; color: var(--heading); background: var(--yellow-soft); font-size: .75rem; font-weight: 750; line-height: 1; }
 @media (prefers-reduced-motion: no-preference) {
   .info-tip-text { transform-origin: top left; animation: info-tip-appear 150ms ease-out; }
   .info-tip-text.above { transform-origin: bottom left; }

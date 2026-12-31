@@ -176,6 +176,10 @@
 .project-card p, .work-context, .task-card p, .activity li, .comment-list p, .link-list li { font-size: .93rem; }
 .task-card strong, .work-task-card strong { font-size: 1rem; }
 .badge, .dashboard-summary-card span, .attention-meta, .notification-meta { font-size: .8rem; }
+.workspace-shell .blocked-task-surface {
+  border-inline-start: 5px solid var(--orange);
+  background: linear-gradient(115deg, color-mix(in srgb, var(--orange) 13%, var(--paper)), var(--paper) 60%);
+}
 .dashboard-summary-card strong { color: var(--heading); }
 .dashboard-project-grid, .project-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
 .notification-preferences { top: 92px; }

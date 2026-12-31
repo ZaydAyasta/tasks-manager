@@ -14,7 +14,7 @@ const formattedDueDate = computed(() => dueDate.value
 </script>
 
 <template>
-  <RouterLink :to="`/tasks/${item.taskId}`" class="dashboard-attention-item">
+  <RouterLink :to="`/tasks/${item.taskId}`" class="dashboard-attention-item" :class="{ 'blocked-task-surface': item.status === 'Blocked' }">
     <div class="attention-main">
       <div class="attention-title-row">
         <strong>{{ item.title }}</strong>
@@ -22,11 +22,9 @@ const formattedDueDate = computed(() => dueDate.value
         <Badges :value="item.priority" type="priority" />
       </div>
       <p>{{ item.projectName }}</p>
-      <div class="attention-reasons">
-        <span v-if="item.status === 'Blocked'" class="attention-reason blocked">Bloqueada</span>
+      <div v-if="item.status === 'Blocked' || isOverdue" class="attention-reasons">
+        <span v-if="item.status === 'Blocked'" class="attention-reason blocked">Revisar bloqueo</span>
         <span v-if="isOverdue" class="attention-reason overdue">Vencida</span>
-        <span v-if="item.status === 'InReview'" class="attention-reason review">En revisión</span>
-        <span v-if="item.priority === 'Critical'" class="attention-reason critical">Crítica</span>
       </div>
     </div>
     <div class="attention-meta">

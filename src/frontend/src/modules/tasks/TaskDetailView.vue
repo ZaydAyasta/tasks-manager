@@ -7,13 +7,14 @@ import { commentsService } from './comments.service'
 import { attachmentsService } from './attachments.service'
 import { projectsService } from '../projects/projects.service'
 import { adminErrorMessage, taskPayload } from '../../app/services/admin-ui'
-import { activityLabels, appendUnique, blockerLabels } from '../../shared/presentation'
+import { appendUnique, blockerLabels } from '../../shared/presentation'
 import AsyncState from '../../shared/components/AsyncState.vue'
 import Badges from '../../shared/components/Badges.vue'
 import BaseModal from '../../shared/components/BaseModal.vue'
 import TaskForm from './TaskForm.vue'
 import TaskChangesPanel from './TaskChangesPanel.vue'
 import TaskChangeDetails from './TaskChangeDetails.vue'
+import TaskActivityLog from './TaskActivityLog.vue'
 import MemberSelector from '../projects/MemberSelector.vue'
 import PersonAvatar from '../../shared/components/PersonAvatar.vue'
 import PersonBadges from '../../shared/components/PersonBadges.vue'
@@ -89,8 +90,8 @@ const pendingCorrection = computed(() => {
   return status === 'InProgress' ? latestCorrection.value : null
 })
 const displayedCorrection = computed(() => selectedChange.value?.activityType === 'TaskChangesRequested' ? selectedChange.value : pendingCorrection.value)
-const displayedEdit = computed(() => selectedChange.value?.activityType === 'TaskCompletionRequirementsUpdated' ? selectedChange.value :
-  changes.value.find(event => event.activityType === 'TaskCompletionRequirementsUpdated'))
+const displayedEdit = computed(() => selectedChange.value?.activityType === 'TaskCompletionRequirementsUpdated' ? selectedChange.value : null)
+const showingHistoricalChange = computed(() => selectedChange.value && selectedChange.value.id !== pendingCorrection.value?.id)
 const availableDependencies = computed(() => projectTasks.value.filter(item => item.id !== task.value?.id && !dependencies.value.some(dependency => dependency.dependsOnTask.id === item.id)))
 const canDeleteComment = comment => !projectClosed.value && (comment.author.id === auth.user?.id || canManage.value)
 const canDeleteAttachment = attachment => !projectClosed.value &&
@@ -193,6 +194,7 @@ async function focusLinkedChange(changeId) {
 }
 function closeChanges() {
   panelOpen.value = false
+  selectedChange.value = null
   changesToggle.value?.focus()
 }
 function workflow(action) {
@@ -207,7 +209,10 @@ function workflow(action) {
     'submit-review': 'Tarea enviada a revisión. Administración puede aprobarla o pedir cambios.',
     complete: 'Tarea completada.'
   }[action]
-  return run(() => tasksService.workflow(task.value.id, action, task.value.version), { success })
+  return run(async () => {
+    await tasksService.workflow(task.value.id, action, task.value.version)
+    if (action === 'submit-review' || action === 'complete') selectedChange.value = null
+  }, { success })
 }
 async function sendCorrection() {
   const indication = correction.value.trim()
@@ -253,6 +258,14 @@ async function saveSubtask() {
   if (await run(() => tasksService.updateSubtask(task.value.id, draft.id, title, task.value.version))) {
     editingSubtask.value = null
     subtaskFeedback.value = `Subtarea actualizada: ${title}.`
+  }
+}
+async function setSubtaskCompleted(item, completed) {
+  if (busy.value || !mutable.value || item.isCompleted === completed) return
+  subtaskFeedback.value = ''
+  const action = completed ? 'complete' : 'reopen'
+  if (await run(() => tasksService.subtaskAction(task.value.id, item.id, action, task.value.version))) {
+    subtaskFeedback.value = completed ? `Paso completado: ${item.title}.` : `Paso reabierto: ${item.title}.`
   }
 }
 async function loadMore(kind) {
@@ -332,6 +345,10 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
       <p v-if="error" class="form-error" role="alert">{{ error }}</p>
       <p v-if="feedback" class="task-action-feedback" role="status">{{ feedback }}</p>
       <p v-if="busy && !uploading" class="muted" role="status">Guardando cambios...</p>
+      <section v-if="task.status === 'Blocked'" class="blocked-task-surface task-blocked-callout" aria-labelledby="task-paused-title">
+        <div><h2 id="task-paused-title">Trabajo en pausa</h2><p>Revisa qué impide avanzar en esta tarea.</p></div>
+        <a href="#task-blockers" class="button secondary">Ver bloqueos<template v-if="activeBlockers.length"> · {{ activeBlockers.length }}</template></a>
+      </section>
       <div class="task-detail-layout" :class="{ 'with-changes': panelOpen }">
       <div class="detail-grid">
         <section ref="requirementsCard" class="detail-section task-requirements-card" tabindex="-1" aria-labelledby="task-requirements-title">
@@ -347,6 +364,7 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
             <p v-if="canWork && displayedCorrection.id === pendingCorrection?.id" class="muted">Haz la corrección y pulsa <strong>Enviar a revisión</strong> cuando la tarea esté lista.</p>
           </TaskChangeDetails>
           <TaskChangeDetails v-if="displayedEdit" :event="displayedEdit" :project-id="task.projectId" />
+          <button v-if="showingHistoricalChange" type="button" class="text-button return-current-requirements" @click="selectedChange = null; requirementsCard?.focus()">Volver a los requisitos actuales</button>
         </section>
         <section class="detail-section">
           <header><h2>{{ canManage ? 'Administración' : 'Responsables de la tarea' }}</h2></header>
@@ -368,23 +386,34 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
         </section>
         <section class="detail-section task-subtasks">
           <header class="task-help-heading">
-            <h2>Subtareas <small v-if="task.subtaskProgress.total">{{ task.subtaskProgress.completed }} de {{ task.subtaskProgress.total }}</small></h2>
-            <InfoTip label="¿Qué son las subtareas?" text="Son pasos pequeños dentro de esta tarea. Márcalos a medida que avances." />
+            <h2>Subtareas</h2>
+            <InfoTip label="¿Para qué sirven las subtareas?" text="Úsalas como lista de pasos cuando una tarea tiene varias partes."
+              example="En «Preparar informe», revisa las cifras y comprueba las firmas."
+              note="Marcar un paso no cierra la tarea." />
           </header>
+          <p class="muted subtask-purpose">Divide el trabajo en pasos para saber qué falta antes de dar por terminada la tarea.</p>
+          <div v-if="task.subtaskProgress.total" class="subtask-progress">
+            <span>{{ task.subtaskProgress.completed }} de {{ task.subtaskProgress.total }} pasos completados</span>
+            <progress aria-label="Progreso de subtareas" :value="task.subtaskProgress.completed" :max="task.subtaskProgress.total" />
+          </div>
           <p v-if="subtaskFeedback" class="task-action-feedback" role="status">{{ subtaskFeedback }}</p>
-          <ul v-if="subtasks.length" class="check-list">
-            <li v-for="item in subtasks" :key="item.id">
-              <input v-if="mutable" type="checkbox" :aria-label="`Completar subtarea ${item.title}`" :checked="item.isCompleted" :disabled="busy" @change="run(() => tasksService.subtaskAction(task.id, item.id, item.isCompleted ? 'reopen' : 'complete', task.version))" />
+          <ul v-if="subtasks.length" class="check-list subtask-notes">
+            <li v-for="item in subtasks" :key="item.id" :class="{ 'step-done': item.isCompleted }">
+              <input v-if="mutable && !item.isCompleted" class="subtask-check" type="checkbox" :aria-label="`Completar subtarea ${item.title}`" :disabled="busy" @click.prevent="setSubtaskCompleted(item, true)" />
+              <span v-else class="subtask-state" aria-hidden="true">{{ item.isCompleted ? '✓' : '○' }}</span>
               <form v-if="mutable && editingSubtask?.id === item.id" class="compact-form subtask-editor" @submit.prevent="saveSubtask">
                 <input v-model="editingSubtask.title" aria-label="Editar título de subtarea" maxlength="300" required />
                 <button class="text-button" :disabled="busy || !editingSubtask.title.trim()">Guardar</button>
                 <button type="button" class="text-button" :disabled="busy" @click="editingSubtask = null">Cancelar</button>
               </form>
               <template v-else>
-                <span :class="{ done: item.isCompleted }">{{ item.title }}</span>
-                <button v-if="mutable" type="button" class="text-button" :aria-label="`Editar subtarea ${item.title}`" :disabled="busy" @click="editingSubtask = { id: item.id, title: item.title }">Editar</button>
+                <div class="subtask-note"><strong>{{ item.title }}</strong><small v-if="item.isCompleted">Completada</small></div>
+                <div v-if="mutable" class="subtask-actions">
+                  <button v-if="item.isCompleted" type="button" class="text-button" :aria-label="`Reabrir subtarea ${item.title}`" :disabled="busy" @click="setSubtaskCompleted(item, false)">Reabrir</button>
+                  <button type="button" class="text-button" :aria-label="`Editar subtarea ${item.title}`" :disabled="busy" @click="editingSubtask = { id: item.id, title: item.title }">Editar</button>
+                  <button type="button" class="text-button danger" :aria-label="`Eliminar subtarea ${item.title}`" :disabled="busy" @click="run(() => tasksService.deleteSubtask(task.id, item.id, task.version))">Eliminar</button>
+                </div>
               </template>
-              <button v-if="mutable" class="text-button danger" :disabled="busy" @click="run(() => tasksService.deleteSubtask(task.id, item.id, task.version))">Eliminar</button>
             </li>
           </ul>
           <p v-else class="muted">Sin subtareas.</p>
@@ -395,7 +424,7 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
           </form>
           <button v-else-if="mutable" ref="addSubtaskButton" type="button" class="button secondary subtask-add-button" :disabled="busy" @click="openSubtaskForm">+ Añadir subtarea</button>
         </section>
-        <section class="detail-section">
+        <section id="task-blockers" class="detail-section" :class="{ 'blocked-task-surface': task.status === 'Blocked' }">
           <header class="task-help-heading"><h2>Bloqueos</h2><InfoTip label="¿Qué es un bloqueo?" text="Reporta aquí algo que te impide avanzar, como un archivo que falta." /></header>
           <div v-if="activeBlockers.length" class="blocker-list"><article v-for="blocker in activeBlockers" :key="blocker.id"><b>{{ blockerLabels[blocker.type] || 'Otro' }}</b><p>{{ blocker.description }}</p><button v-if="mutable" class="text-button" :disabled="busy" @click="run(() => tasksService.resolveBlocker(task.id, blocker.id, task.version))">Resolver</button></article></div>
           <p v-else class="muted">No hay bloqueos activos.</p>
@@ -449,7 +478,7 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
         </section>
         <section class="detail-section activity">
           <header><h2>Historial de la tarea</h2></header>
-          <ol><li v-for="item in activity" :key="item.id"><PersonAvatar :person="item.actor" :project-id="task.projectId" :size="28" /><div><b>{{ item.actor.fullName }}</b> {{ activityLabels[item.activityType] || 'actualizó el trabajo' }}<time class="task-history-date" :datetime="item.occurredAt">{{ activityDate.format(new Date(item.occurredAt)) }}</time></div></li><li v-if="!activity.length" class="muted">Aún no hay actividad registrada.</li></ol>
+          <TaskActivityLog :activity="activity" :subtasks="subtasks" :project-id="task.projectId" />
           <button v-if="activityCursor" class="button secondary" :disabled="Boolean(paging)" @click="loadMore('activity')">{{ paging === 'activity' ? 'Cargando...' : 'Cargar más actividad' }}</button>
         </section>
       </div>
@@ -474,22 +503,36 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
 .task-detail-layout .detail-grid { margin-top: 0; min-width: 0; }
 .task-detail-layout.with-changes { display: grid; gap: 16px; align-items: start; }
 .task-requirements-card { scroll-margin-top: 88px; }
-.task-requirements-card:focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+.task-requirements-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.return-current-requirements { margin-top: 10px; min-height: 36px; }
 .task-action-feedback { padding: 8px 12px; margin-block: 8px; border-radius: 8px; background: var(--inset); color: var(--heading); }
 .subtask-editor { flex: 1; flex-wrap: wrap; }
 .task-subtasks { align-self: start; }
+.subtask-purpose { margin-bottom: 10px; }
+.subtask-progress { display: grid; gap: 5px; margin-block: 12px; color: var(--muted); font-size: .87rem; }
+.subtask-progress progress { width: 100%; height: 5px; accent-color: var(--blue); }
+.subtask-notes li { align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 6px 10px; border: 1px solid var(--line); border-inline-start: 3px solid var(--blue); border-radius: 8px; background: var(--inset); }
+.subtask-notes li.step-done { border-inline-start-color: var(--green); }
+.subtask-note { display: grid; flex: 1 1 12ch; min-width: 0; overflow-wrap: anywhere; }
+.subtask-note small { color: var(--muted); }
+.subtask-check, .subtask-notes .subtask-state { flex: 0 0 24px; width: 24px; height: 24px; margin: 0; }
+.subtask-notes .subtask-state { display: grid; place-items: center; color: var(--green); font-weight: 750; }
+.subtask-actions { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.subtask-actions button { min-height: 40px; }
+#task-blockers { scroll-margin-top: 88px; }
+.task-blocked-callout { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; }
+.task-blocked-callout p { margin: 4px 0 0; color: var(--muted); }
 .detail-section .task-help-heading { position: relative; justify-content: flex-start; gap: 2px; margin-bottom: 8px; }
 .subtask-add-form { flex-wrap: wrap; }
 .subtask-add-form input { min-width: 12ch; }
 .subtask-add-form, .subtask-add-button { margin-top: 8px; }
 .comment-list .comment-author { justify-content: flex-start; align-items: center; gap: 10px; }
 .comment-list .comment-author strong { overflow-wrap: anywhere; }
-.comment-list .comment-meta, .task-history-date { color: var(--muted); font-size: .875rem; line-height: 1.4; }
+.comment-list .comment-meta { color: var(--muted); font-size: .875rem; line-height: 1.4; }
 .comment-list .comment-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 3px 0 0; }
 .comment-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .comment-actions button { min-height: 44px; }
 .comment-actions .danger { color: var(--red); }
-.task-history-date { display: block; margin-top: 3px; }
 .task-assignees { list-style: none; margin: 0; padding: 0; }
 .task-assignees li { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-block: 8px; border-bottom: 1px solid var(--line); }
 .task-assignee-person { display: flex; align-items: center; gap: 8px; flex: 1; overflow-wrap: anywhere; }
