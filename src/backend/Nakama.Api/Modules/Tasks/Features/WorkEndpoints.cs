@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Nakama.Api.BuildingBlocks.Persistence;
+using Nakama.Api.Modules.Activity.Domain;
 using Nakama.Api.Modules.Identity.Authentication;
 using Nakama.Api.Modules.Tasks.Domain;
 using DomainTaskStatus = Nakama.Api.Modules.Tasks.Domain.TaskStatus;
@@ -11,7 +12,7 @@ namespace Nakama.Api.Modules.Tasks.Features;
 public sealed record WorkProjectResponse(Guid Id, string Name);
 public sealed record WorkStageResponse(Guid Id, string Name);
 public sealed record WorkSubtaskProgressResponse(int Completed, int Total);
-public sealed record WorkItemResponse(Guid Id, string Title, string Status, string Priority, DateTimeOffset? DueDate, WorkProjectResponse Project, WorkStageResponse Stage, WorkSubtaskProgressResponse SubtaskProgress, int PendingDependencyCount, int ActiveBlockerCount, long Version);
+public sealed record WorkItemResponse(Guid Id, string Title, string Status, string Priority, DateTimeOffset? DueDate, WorkProjectResponse Project, WorkStageResponse Stage, WorkSubtaskProgressResponse SubtaskProgress, int PendingDependencyCount, int ActiveBlockerCount, long Version, bool HasPendingCorrection = false);
 public sealed record WorkFeedResponse(IReadOnlyList<WorkItemResponse> Items, string? NextCursor);
 
 internal static class WorkEndpoints
@@ -35,7 +36,15 @@ internal static class WorkEndpoints
                     where assignee.UserId == currentUser.UserId &&
                         (db.Users.Any(user => user.Id == currentUser.UserId && user.IsActive && user.Role == Modules.Identity.Domain.UserRole.Admin) ||
                          db.ProjectMembers.Any(member => member.ProjectId == project.Id && member.UserId == currentUser.UserId))
-                    select new { Task = task, Project = project, Stage = stage, PriorityRank = task.Priority == TaskPriority.Critical ? 0 : task.Priority == TaskPriority.High ? 1 : task.Priority == TaskPriority.Medium ? 2 : 3 };
+                    select new
+                    {
+                        Task = task, Project = project, Stage = stage,
+                        PriorityRank = task.Priority == TaskPriority.Critical ? 0 : task.Priority == TaskPriority.High ? 1 : task.Priority == TaskPriority.Medium ? 2 : 3,
+                        // Returning a task for correction restores InProgress, including its state before a blocker.
+                        HasPendingCorrection = (task.Status == DomainTaskStatus.InProgress ||
+                            (task.Status == DomainTaskStatus.Blocked && task.StatusBeforeBlocked == DomainTaskStatus.InProgress)) &&
+                            db.ActivityLogs.Any(entry => entry.TaskId == task.Id && entry.ActivityType == ActivityType.TaskChangesRequested)
+                    };
         if (parsedStatus is { } workStatus) query = query.Where(item => item.Task.Status == workStatus);
         else query = query.Where(item => item.Task.Status != DomainTaskStatus.Completed && item.Task.Status != DomainTaskStatus.Cancelled);
         if (parsedPriority is { } workPriority) query = query.Where(item => item.Task.Priority == workPriority);
@@ -59,7 +68,12 @@ internal static class WorkEndpoints
                                   group dependency by dependency.TaskId into dependencyGroup
                                   select new { TaskId = dependencyGroup.Key, Count = dependencyGroup.Count() }).ToDictionaryAsync(item => item.TaskId, item => item.Count, ct);
         var blockers = await db.TaskBlockers.AsNoTracking().Where(item => ids.Contains(item.TaskId) && item.ResolvedAt == null).GroupBy(item => item.TaskId).Select(group => new { TaskId = group.Key, Count = group.Count() }).ToDictionaryAsync(item => item.TaskId, item => item.Count, ct);
-        var items = rows.Select(item => new WorkItemResponse(item.Task.Id, item.Task.Title, item.Task.Status.ToString(), item.Task.Priority.ToString(), item.Task.DueDate, new(item.Project.Id, item.Project.Name), new(item.Stage.Id, item.Stage.Name), subtasks.TryGetValue(item.Task.Id, out var progress) ? new(progress.Completed, progress.Total) : new(0, 0), dependencies.GetValueOrDefault(item.Task.Id), blockers.GetValueOrDefault(item.Task.Id), item.Task.Version)).ToList();
+        var items = rows.Select(item => new WorkItemResponse(
+            item.Task.Id, item.Task.Title, item.Task.Status.ToString(), item.Task.Priority.ToString(), item.Task.DueDate,
+            new(item.Project.Id, item.Project.Name), new(item.Stage.Id, item.Stage.Name),
+            subtasks.TryGetValue(item.Task.Id, out var progress) ? new(progress.Completed, progress.Total) : new(0, 0),
+            dependencies.GetValueOrDefault(item.Task.Id), blockers.GetValueOrDefault(item.Task.Id), item.Task.Version,
+            item.HasPendingCorrection)).ToList();
         var last = rows.LastOrDefault();
         return Results.Ok(new WorkFeedResponse(items, hasNext && last is not null ? EncodeCursor(last.PriorityRank, last.Task.DueDate, last.Task.Id) : null));
     }

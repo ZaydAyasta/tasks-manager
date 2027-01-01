@@ -144,6 +144,22 @@ it('loads the exact linked correction when it is outside the first change page',
   expect(view.get('.task-requirements-card').text()).toContain('Reemplaza el archivo')
 })
 
+it('shows requested corrections above the task details and brings the current correction into focus', async () => {
+  tasks.get.mockResolvedValue({ ...(await tasks.get()), status: 'InProgress' })
+  tasks.changes.mockResolvedValue({
+    items: [{ ...edit, activityType: 'TaskChangesRequested', metadata: { correction: 'Incluye la firma' } }], nextCursor: null
+  })
+  const view = render(); await flushPromises()
+  const callout = view.get('.task-correction-callout')
+  expect(callout.text()).toContain('Cambios solicitados')
+  expect(callout.text()).toContain('Incluye la firma')
+  expect(button(view, 'Cambios · 1').classes()).toContain('task-changes-available')
+  const card = view.get('.task-requirements-card')
+  card.element.scrollIntoView = vi.fn()
+  await callout.get('button').trigger('click')
+  expect(card.element.scrollIntoView).toHaveBeenCalledOnce()
+})
+
 it('asks administrators for a correction before sending it', async () => {
   auth.isAdmin = true
   const task = await tasks.get()

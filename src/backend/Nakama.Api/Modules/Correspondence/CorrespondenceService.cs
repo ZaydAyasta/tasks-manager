@@ -98,6 +98,7 @@ internal sealed partial class CorrespondenceService(
         return Results.Ok(new
         {
             projectName = scope.Project.Name,
+            isProjectClosed = !scope.Editable,
             canRegister = scope.Editable && scope.CanRegister,
             canConfigure = scope.Editable && scope.CanConfigure,
             canChooseWithoutOwner = scope.CanReassign,

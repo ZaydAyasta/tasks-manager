@@ -2,6 +2,8 @@
 .mail-view a.button { display: inline-flex; align-items: center; justify-content: center; }
 .mail-navigation a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-bottom: 2px solid transparent; }
 .mail-navigation a.active { border-color: var(--yellow); color: var(--heading); font-weight: 720; }
+.mail-purpose { display: grid; gap: 5px; margin-bottom: 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--inset); }
+.mail-purpose p, .mail-register-intro { margin: 0; }
 .mail-list, .mail-observations, .mail-file-queue { margin: 0 0 14px; padding: 0; list-style: none; display: grid; gap: 8px; }
 .mail-list-row {
   display: grid; grid-template-columns: minmax(160px, 1.6fr) repeat(3, minmax(120px, 1fr)); gap: 12px;

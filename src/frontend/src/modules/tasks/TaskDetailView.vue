@@ -334,7 +334,8 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
       <header class="page-header task-header">
         <div><RouterLink :to="`/projects/${task.projectId}`" class="back-link">Volver al tablero</RouterLink><h1>{{ task.title }}</h1><div class="inline-badges"><Badges :value="task.status" /><Badges :value="task.priority" type="priority" /></div></div>
         <div class="action-row">
-          <button ref="changesToggle" type="button" class="button secondary" :aria-expanded="panelOpen" :aria-controls="panelOpen ? 'task-changes-panel' : undefined" @click="panelOpen = !panelOpen">Cambios<template v-if="changes.length"> · {{ changes.length }}{{ changesCursor ? '+' : '' }}</template></button>
+          <button ref="changesToggle" type="button" class="button secondary" :class="{ 'task-changes-available': changes.length }"
+            :aria-expanded="panelOpen" :aria-controls="panelOpen ? 'task-changes-panel' : undefined" @click="panelOpen = !panelOpen">Cambios<template v-if="changes.length"> · {{ changes.length }}{{ changesCursor ? '+' : '' }}</template></button>
           <button v-if="canManage" class="button secondary" :disabled="busy" @click="editModal = true">Editar</button>
           <button v-for="action in actions" :key="action.id" :class="['button', action.secondary ? 'secondary' : 'primary']" :disabled="busy || (missingEvidence && ['submit-review', 'complete'].includes(action.id))" @click="workflow(action.id)">{{ action.label }}</button>
           <button v-if="canManage && !terminal" class="danger-button" :disabled="busy" @click="cancel">Cancelar tarea</button>
@@ -348,6 +349,13 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
       <section v-if="task.status === 'Blocked'" class="blocked-task-surface task-blocked-callout" aria-labelledby="task-paused-title">
         <div><h2 id="task-paused-title">Trabajo en pausa</h2><p>Revisa qué impide avanzar en esta tarea.</p></div>
         <a href="#task-blockers" class="button secondary">Ver bloqueos<template v-if="activeBlockers.length"> · {{ activeBlockers.length }}</template></a>
+      </section>
+      <section v-if="pendingCorrection" class="task-correction-callout" aria-labelledby="task-correction-title">
+        <div>
+          <h2 id="task-correction-title">Cambios solicitados</h2>
+          <p>{{ pendingCorrection.metadata?.correction || 'Consulta la solicitud de corrección de esta tarea.' }}</p>
+        </div>
+        <button type="button" class="button secondary" @click="selectChange(pendingCorrection)">Ver corrección</button>
       </section>
       <div class="task-detail-layout" :class="{ 'with-changes': panelOpen }">
       <div class="detail-grid">
@@ -522,6 +530,26 @@ watch([() => route?.query.change, loading], ([changeId, isLoading]) => {
 #task-blockers { scroll-margin-top: 88px; }
 .task-blocked-callout { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 8px; }
 .task-blocked-callout p { margin: 4px 0 0; color: var(--muted); }
+.task-header .task-changes-available {
+  border-color: var(--status-info);
+  background: var(--status-info-surface);
+  color: var(--status-info);
+}
+.task-correction-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  margin-block: 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--status-review);
+  border-radius: 8px;
+  background: var(--status-review-surface);
+}
+.task-correction-callout h2 { color: var(--status-review); font-size: 1.05rem; }
+.task-correction-callout p { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .detail-section .task-help-heading { position: relative; justify-content: flex-start; gap: 2px; margin-bottom: 8px; }
 .subtask-add-form { flex-wrap: wrap; }
 .subtask-add-form input { min-width: 12ch; }

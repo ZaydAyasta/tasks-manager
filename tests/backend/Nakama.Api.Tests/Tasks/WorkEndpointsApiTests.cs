@@ -67,6 +67,39 @@ public sealed class WorkEndpointsApiTests(PostgresApiFactory factory)
     }
 
     [PostgresFact]
+    public async Task Shows_pending_correction_until_the_assignee_submits_the_task_again()
+    {
+        await factory.ResetDatabaseAsync();
+        using var admin = await factory.CreateAdminClientAsync();
+        var user = await factory.CreateUserAsync(admin, "work-correction@nakama.test");
+        using var member = await factory.CreateAuthenticatedClientAsync(user.Email, PostgresApiFactory.DefaultPassword);
+        var setup = await CreateSetup(admin, user.Id);
+        var task = await CreateTask(admin, setup, "Revisar montaje", "Medium", user.Id);
+        var path = $"/api/tasks/{task.Id}";
+
+        async Task<WorkItemResponse> CurrentItem() =>
+            Assert.Single((await member.GetFromJsonAsync<WorkFeedResponse>("/api/me/work"))!.Items);
+
+        async Task Transition(HttpClient client, string action)
+        {
+            var snapshot = (await member.GetFromJsonAsync<TaskResponse>(path))!;
+            var response = await client.PostAsJsonAsync($"{path}/{action}", new { version = snapshot.Version });
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+
+        Assert.False((await CurrentItem()).HasPendingCorrection);
+        await Transition(member, "start");
+        Assert.False((await CurrentItem()).HasPendingCorrection);
+        await Transition(member, "submit-review");
+        var reviewed = (await admin.GetFromJsonAsync<TaskResponse>(path))!;
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PostAsJsonAsync($"{path}/request-changes",
+            new { version = reviewed.Version, correction = "Incluye la firma" })).StatusCode);
+        Assert.True((await CurrentItem()).HasPendingCorrection);
+        await Transition(member, "submit-review");
+        Assert.False((await CurrentItem()).HasPendingCorrection);
+    }
+
+    [PostgresFact]
     public async Task Filters_orders_and_pages_without_duplicate_items()
     {
         await factory.ResetDatabaseAsync();

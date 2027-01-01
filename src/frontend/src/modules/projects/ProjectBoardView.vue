@@ -9,6 +9,7 @@ import ProjectTeamActionDialog from './ProjectTeamActionDialog.vue'
 import StageBoard from './StageBoard.vue'
 import { projectViewLocation } from './project-view-location'
 import { calendarDate } from '../../shared/presentation'
+import { mailPath } from '../correspondence/mail-ui'
 const props = defineProps({ projectId: String }); const auth = useAuthStore(); const project = ref(null); const stages = ref([]); const tasks = ref([]); const members = ref([]); const users = ref([]); const stageMembers = ref({}); const loading = ref(true); const error = ref(''); const route = useRoute(); const router = useRouter(); const tabLoading = ref(false); const tabError = ref(''); const actionError = ref(''); const busy = ref(false); const editProject = ref(false); const stageModal = ref(null); const taskModal = ref(null)
 const canManage = computed(() => auth.isAdmin); const editable = computed(() => ['Active', 'Paused'].includes(project.value?.status)); const tabs = computed(() => [
   { id: 'summary', label: 'Resumen' },
@@ -127,7 +128,7 @@ watch([() => route.hash, tabLoading, loading, activeTab], ([hash, loadingTab, lo
   }
 }, { flush: 'post' })
 </script>
-<template><section class="page"><AsyncState :loading="loading" :error="error" :empty="false"><header class="page-header board-header"><div><RouterLink to="/projects" class="back-link">← Proyectos</RouterLink><div class="title-line"><h1>{{ project.name }}</h1><Badges :value="project.status" type="project" /></div><p>{{ project.description || 'Sin descripción del proyecto.' }}</p><p class="project-dates">{{ calendarDate(project.startDate) || 'Sin inicio' }} — {{ calendarDate(project.endDate) || 'Sin fin' }}</p></div><div v-if="canManage" class="action-row"><button class="button secondary" :disabled="busy || !editable" @click="editProject = true">Editar</button><button v-if="project.status === 'Active'" class="button secondary" :disabled="busy" @click="lifecycle('pause')">Pausar</button><button v-if="project.status === 'Paused'" class="button secondary" :disabled="busy" @click="lifecycle('resume')">Reanudar</button><button v-if="editable" class="button secondary" :disabled="busy" @click="closureAction = 'complete'">Completar</button><button v-if="editable" class="button danger-button" :disabled="busy" @click="closureAction = 'cancel'">Cancelar</button></div></header><p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p><nav class="local-tabs" aria-label="Vistas del proyecto"><button v-for="tab in tabs" :key="tab.id" type="button" :aria-pressed="activeTab === tab.id" :class="{ active: activeTab === tab.id }" @click="selectTab(tab.id)">{{ tab.label }}</button></nav><AsyncState :loading="tabLoading" :error="tabError"><StageBoard
+<template><section class="page"><AsyncState :loading="loading" :error="error" :empty="false"><header class="page-header board-header"><div><RouterLink to="/projects" class="back-link">← Proyectos</RouterLink><div class="title-line"><h1>{{ project.name }}</h1><Badges :value="project.status" type="project" /></div><p>{{ project.description || 'Sin descripción del proyecto.' }}</p><p class="project-dates">{{ calendarDate(project.startDate) || 'Sin inicio' }} — {{ calendarDate(project.endDate) || 'Sin fin' }}</p></div><div v-if="canManage" class="action-row"><button class="button secondary" :disabled="busy || !editable" @click="editProject = true">Editar</button><button v-if="project.status === 'Active'" class="button secondary" :disabled="busy" @click="lifecycle('pause')">Pausar</button><button v-if="project.status === 'Paused'" class="button secondary" :disabled="busy" @click="lifecycle('resume')">Reanudar</button><button v-if="editable" class="button secondary" :disabled="busy" @click="closureAction = 'complete'">Completar</button><button v-if="editable" class="button danger-button" :disabled="busy" @click="closureAction = 'cancel'">Cancelar</button></div></header><p v-if="actionError" class="form-error" role="alert">{{ actionError }}</p><nav class="local-tabs" aria-label="Vistas del proyecto"><button v-for="tab in tabs" :key="tab.id" type="button" :aria-pressed="activeTab === tab.id" :class="{ active: activeTab === tab.id }" @click="selectTab(tab.id)">{{ tab.label }}</button><RouterLink :to="mailPath(projectId)" class="project-mail-link">Registro de correos</RouterLink></nav><AsyncState :loading="tabLoading" :error="tabError"><StageBoard
     v-if="activeTab === 'board'"
     :stages="stages"
     :tasks="tasks"
@@ -164,5 +165,7 @@ watch([() => route.hash, tabLoading, loading, activeTab], ([hash, loadingTab, lo
 </section></template>
 
 <style scoped>
+.project-mail-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; color: var(--heading); font-size: .95rem; font-weight: 700; }
+.project-mail-link:hover { background: var(--inset); }
 .project-stage-target { scroll-margin-top: 96px; }
 </style>

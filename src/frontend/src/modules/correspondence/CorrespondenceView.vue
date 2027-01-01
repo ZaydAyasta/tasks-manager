@@ -26,7 +26,7 @@ const mail = ref(null)
 const observations = ref([])
 const items = ref([])
 const next = ref(null)
-const title = computed(() => ({ list: 'Correos', register: 'Registrar correo', detail: mail.value?.subject || 'Correo', observations: 'Observaciones' })[props.view])
+const title = computed(() => ({ list: 'Registro de correos', register: 'Registrar correo recibido', detail: mail.value?.subject || 'Correo', observations: 'Observaciones' })[props.view])
 
 async function load() {
   loading.value = true
@@ -102,20 +102,25 @@ watch(() => route.hash, focusAnchor)
     <RouterLink class="back-link" :to="projectViewLocation(projectId, 'summary')">&larr; Portada del proyecto</RouterLink>
     <AsyncState :loading="loading" :error="error">
       <nav class="local-tabs mail-navigation" aria-label="Correspondencia del proyecto">
-        <RouterLink :to="mailPath(projectId)" :class="{ active: view !== 'observations' }" :aria-current="view === 'list' ? 'page' : undefined">Correos</RouterLink>
+        <RouterLink :to="mailPath(projectId)" :class="{ active: view !== 'observations' }" :aria-current="view === 'list' ? 'page' : undefined">Registro de correos</RouterLink>
         <RouterLink :to="observationsPath(projectId)" :class="{ active: view === 'observations' }">Observaciones</RouterLink>
       </nav>
       <header class="page-header">
         <div><h1>{{ title }}</h1><p>{{ context.projectName }} · Horario UTC−5</p></div>
         <div v-if="view === 'list'" class="action-row">
+          <RouterLink v-if="context.canRegister" class="button primary" :to="mailPath(projectId, 'nuevo')">Registrar correo recibido</RouterLink>
           <button v-if="context.canConfigure" class="button secondary" type="button" @click="permissions = true">Permisos de correos</button>
           <button v-if="context.canConfigure" class="button secondary" type="button" @click="validationSettings = true">Validación documentaria</button>
-          <RouterLink v-if="context.canRegister" class="button primary" :to="mailPath(projectId, 'nuevo')">Registrar correo</RouterLink>
         </div>
       </header>
       <p v-if="updateError" class="form-error" role="alert">{{ updateError }}</p>
 
       <template v-if="view === 'list'">
+        <div class="mail-purpose">
+          <p>Guarda aquí los datos de los correos que recibiste en tu buzón de trabajo. Responde desde ese buzón y registra aquí el envío.</p>
+          <p v-if="context.isProjectClosed" class="muted"><strong>Proyecto cerrado.</strong> Puedes consultar los correos registrados.</p>
+          <p v-else-if="!context.canRegister" class="muted"><strong>Permiso de consulta.</strong> Pide a jefatura que habilite el registro de correos para tu cuenta.</p>
+        </div>
         <p v-if="!items.length" class="state-card">Aún no hay correos registrados en este proyecto.</p>
         <ul v-else class="mail-list" aria-label="Correos por orden de recepción">
           <li v-for="item in items" :key="item.id">

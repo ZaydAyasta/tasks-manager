@@ -39,16 +39,23 @@ describe('admin project management', () => {
     view.unmount()
   })
   it('shows the project lead and members to both roles and reserves management actions for Admin', async () => {
-    const lead = { userId: '1', fullName: 'Ana Torres', email: 'ana@nakama.test', role: 'Owner' }
+    const lead = { userId: '1', fullName: 'Ana Torres', email: 'ana@nakama.test', role: 'Owner', areas: ['TI', 'Recursos Humanos'] }
     const member = { userId: '2', fullName: 'Diego Ramos', email: 'diego@nakama.test', role: 'Member' }
-    const view = mount(ProjectMembersPanel, { props: { members: [member, lead], canManage: false } })
+    const view = mount(ProjectMembersPanel, {
+      props: { members: [member, lead], canManage: false },
+      global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } }
+    })
 
     expect(view.get('[aria-labelledby="project-lead-title"]').text()).toContain('Ana Torres')
     expect(view.get('[aria-labelledby="project-members-title"]').text()).toContain('Diego Ramos')
+    expect(view.get('[aria-labelledby="project-lead-title"] .team-areas').text()).toContain('Recursos Humanos')
+    expect(view.get('[aria-labelledby="project-members-title"] .team-areas').text()).toContain('Sin asignar')
+    expect(view.find('.team-areas-link').exists()).toBe(false)
     expect(view.findComponent(MemberSelector).exists()).toBe(false)
     expect(view.find('button').exists()).toBe(false)
 
     await view.setProps({ canManage: true })
+    expect(view.get('.team-areas-link').text()).toBe('Gestionar áreas en Usuarios')
     expect(view.findComponent(MemberSelector).exists()).toBe(true)
     expect(view.find('[aria-label="Quitar a Ana Torres del proyecto"]').exists()).toBe(false)
     await view.get('[aria-label="Quitar a Diego Ramos del proyecto"]').trigger('click')

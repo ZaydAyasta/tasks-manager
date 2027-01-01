@@ -63,7 +63,8 @@ onMounted(async () => {
     <AsyncState :loading="loading" :error="!items.length ? error : ''" :empty="!items.length" :empty-title="hasFilters ? 'No hay tareas con estos filtros' : 'No tienes tareas asignadas'" empty-description="Las tareas que se te asignen aparecerán aquí.">
       <p class="muted">{{ items.length === 1 ? '1 tarea' : `${items.length} tareas` }}<template v-if="nextCursor"> {{ items.length === 1 ? 'cargada' : 'cargadas' }}</template></p>
       <div class="work-sections">
-        <section v-for="status in order" v-show="groups[status].length" :key="status" class="work-group">
+        <section v-for="status in order" v-show="groups[status].length" :key="status" class="work-group"
+          :class="{ 'work-group-pending': status === 'Pending' }">
           <header><h2>{{ labels[status] }} · {{ groups[status].length }}</h2></header>
           <WorkTaskCard v-for="task in groups[status]" :key="task.id" :task="task" />
         </section>
@@ -72,3 +73,12 @@ onMounted(async () => {
     <div v-if="nextCursor && !loading" class="pagination"><button class="button secondary" :disabled="loadingMore" @click="load(true)">{{ loadingMore ? 'Cargando...' : 'Cargar más tareas' }}</button></div>
   </section>
 </template>
+
+<style scoped>
+.work-group-pending > header h2 {
+  padding-inline-start: 10px;
+  border-inline-start: 4px solid var(--status-info);
+  font-size: 1.22rem;
+  line-height: 1.4;
+}
+</style>

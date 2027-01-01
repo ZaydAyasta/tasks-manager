@@ -23,6 +23,7 @@ const collaborators = computed(() => props.members.filter(member => member.role 
   <section class="config-panel project-team" aria-labelledby="project-team-title">
     <header>
       <h2 id="project-team-title">Equipo del proyecto</h2>
+      <RouterLink v-if="canManage" to="/users" class="team-areas-link">Gestionar áreas en Usuarios</RouterLink>
     </header>
 
     <section class="project-lead" aria-labelledby="project-lead-title">
@@ -38,8 +39,12 @@ const collaborators = computed(() => props.members.filter(member => member.role 
         <div class="team-person-info">
           <strong>{{ leadership.fullName }}</strong>
           <span>{{ leadership.email }}</span>
+          <div class="team-areas">
+            <span class="team-areas-label">Áreas</span>
+            <PersonBadges v-if="leadership.areas?.length" :areas="leadership.areas" />
+            <span v-else>Sin asignar</span>
+          </div>
         </div>
-        <PersonBadges class="team-badges" :areas="leadership.areas" role="Jefatura principal" />
       </div>
       <p v-else class="team-empty">No hay una jefatura registrada.</p>
     </section>
@@ -61,9 +66,14 @@ const collaborators = computed(() => props.members.filter(member => member.role 
             <div class="team-person-info">
               <strong>{{ member.fullName }}</strong>
               <span>{{ member.email }}</span>
+              <div class="team-areas">
+                <span class="team-areas-label">Áreas</span>
+                <PersonBadges v-if="member.areas?.length" :areas="member.areas" />
+                <span v-else>Sin asignar</span>
+              </div>
             </div>
           </div>
-          <PersonBadges class="team-badges" :areas="member.areas" :role="roleLabel(member.role)" />
+          <PersonBadges class="team-badges" :role="roleLabel(member.role)" />
           <button
             v-if="canManage"
             type="button"
@@ -79,7 +89,8 @@ const collaborators = computed(() => props.members.filter(member => member.role 
 
 <style scoped>
 .project-team h2 { color: var(--heading); font-size: 1.13rem; }
-.project-team > header { margin-bottom: 16px; }
+.project-team > header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.team-areas-link { color: var(--blue); text-decoration: underline; text-underline-offset: 3px; }
 .project-team h3 { margin: 0; color: var(--heading); font-size: 1rem; }
 .project-lead { display: grid; gap: 12px; padding: 16px; border-radius: 8px; background: var(--inset); }
 .team-lead-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
@@ -90,6 +101,8 @@ const collaborators = computed(() => props.members.filter(member => member.role 
 .team-member .team-person { flex: 1 1 240px; }
 .team-person-info { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
 .team-person-info span, .team-empty { color: var(--muted); font-size: .95rem; }
+.team-areas { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; margin-top: 2px; }
+.team-person-info .team-areas-label { color: var(--heading); font-size: .85rem; font-weight: 700; }
 .team-empty { margin: 0; }
 .project-members .team-empty { margin-top: 12px; }
 .team-badges { margin-inline-start: auto; }

@@ -12,8 +12,8 @@ const canRegister = ref(false)
 const lead = computed(() => props.project.members?.find(member => member.role === 'Owner')?.fullName)
 const links = [
   { tab: 'board', title: 'Tablero de tareas', description: 'Ve las tareas organizadas por etapas.' },
-  { tab: 'members', title: 'Equipo', description: 'Consulta quién participa en el proyecto.' },
-  { tab: 'mail', title: 'Correos', description: 'Consulta los correos, quién responde y en qué plazo.', path: mailPath },
+  { tab: 'members', title: 'Equipo', description: 'Consulta quién participa en el proyecto y de qué área es.' },
+  { tab: 'mail', title: 'Registro de correos', description: 'Consulta los correos recibidos, quién responde y en qué plazo.', path: mailPath },
   { tab: 'observations', title: 'Observaciones', description: 'Encuentra lo que queda por atender de cada correo.', path: observationsPath }
 ]
 
@@ -28,7 +28,7 @@ onMounted(async () => {
     <header class="overview-header">
       <h2 id="project-overview-title">Resumen del proyecto</h2>
       <p><span>Responsable</span> <strong>{{ lead || 'Sin responsable registrado' }}</strong></p>
-      <RouterLink v-if="canRegister" class="button secondary" :to="mailPath(project.id, 'nuevo')">Registrar correo</RouterLink>
+      <RouterLink v-if="canRegister" class="button secondary" :to="mailPath(project.id, 'nuevo')">Registrar correo recibido</RouterLink>
     </header>
 
     <ul class="overview-links">

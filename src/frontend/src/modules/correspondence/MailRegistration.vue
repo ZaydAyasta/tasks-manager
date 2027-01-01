@@ -42,8 +42,10 @@ async function register() {
 </script>
 
 <template>
-  <p v-if="!context.canRegister" class="state-card">Pide acceso a la jefatura para registrar correos en este proyecto.</p>
+  <p v-if="context.isProjectClosed" class="state-card">Proyecto cerrado. Puedes consultar los correos registrados.</p>
+  <p v-else-if="!context.canRegister" class="state-card">Pide a jefatura que habilite el registro de correos para tu cuenta.</p>
   <form v-else class="detail-section admin-form mail-editor" @submit.prevent="register">
+    <p v-if="!savedId" class="muted mail-register-intro">Copia los datos del correo que ya recibiste en tu buzón de trabajo.</p>
     <fieldset v-if="!savedId" :disabled="busy || !canSave" class="mail-fields">
       <legend>Datos del correo</legend>
       <label>Recepción (UTC−5)<input v-model="form.receivedAt" type="datetime-local" required /></label>

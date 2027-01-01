@@ -111,7 +111,7 @@ async function submit() {
           <p v-else-if="taskState" class="muted mail-full">{{ taskState }}</p>
         </template>
         <template v-if="dispatch">
-          <p class="muted mail-full">{{ action === 'response' ? 'Registra una respuesta que ya se envió.' : 'El acuse confirma la recepción. El estado de respuesta se mantiene.' }}</p>
+          <p class="muted mail-full">{{ action === 'response' ? 'Registra la respuesta que enviaste desde tu buzón de trabajo.' : 'Registra la confirmación de recepción que enviaste desde tu buzón de trabajo.' }}</p>
           <label>Destinatario<input v-model="form.recipient" type="text" maxlength="254" required /></label>
           <label>Fecha y hora de envío (UTC−5)<input v-model="form.sentAt" type="datetime-local" required /></label>
           <label class="mail-full">Resumen<textarea v-model="form.summary" rows="3" maxlength="4000" required /></label>

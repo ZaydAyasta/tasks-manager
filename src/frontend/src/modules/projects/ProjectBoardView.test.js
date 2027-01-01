@@ -25,6 +25,7 @@ async function render(url) {
     routes: [
       { path: '/projects/:projectId', component: ProjectBoardView },
       { path: '/projects', component: placeholder },
+      { path: '/users', component: placeholder },
       { path: '/projects/:projectId/correos/:mailId?', component: placeholder },
       { path: '/projects/:projectId/observaciones', component: placeholder }
     ]
@@ -77,6 +78,7 @@ it('falls back to the board when a collaborator opens an admin settings link', a
   const { view } = await render('/projects/project?tab=settings')
   expect(tab(view, 'Tablero').attributes('aria-pressed')).toBe('true')
   expect(tab(view, 'Configurar etapas')).toBeUndefined()
+  expect(view.get('.local-tabs a[href="/projects/project/correos"]').text()).toBe('Registro de correos')
   expect(stages.projectMembers).not.toHaveBeenCalled()
   view.unmount()
 })
@@ -107,6 +109,6 @@ it('opens the summary for a collaborator and links to the existing project views
 it('offers direct mail registration from the overview when the project grants it', async () => {
   correspondence.context.mockResolvedValue({ canRegister: true })
   const { view } = await render('/projects/project?tab=summary')
-  expect(view.get('a[href="/projects/project/correos/nuevo"]').text()).toBe('Registrar correo')
+  expect(view.get('a[href="/projects/project/correos/nuevo"]').text()).toBe('Registrar correo recibido')
   view.unmount()
 })
