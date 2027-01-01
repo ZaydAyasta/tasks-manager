@@ -157,10 +157,6 @@ dotnet run --project src/backend/Nakama.Api
 
 Use `POST /api/auth/login` with `{ "email": "...", "password": "..." }` and `GET /api/auth/me` to restore the authenticated session. In Production the browser receives an HttpOnly cookie and must send the `X-Nakama-Csrf` value returned by login or `/me` for authenticated mutations. User creation requires an Admin session and a password of at least eight characters.
 
-Las pruebas de integración usan exclusivamente `ConnectionStrings:NakamaTestDatabase`. La base debe ser dedicada: la suite la elimina y recrea antes de cada escenario, por lo que el usuario PostgreSQL necesita permisos para crear y eliminar esa base. No configure esa cadena con una base de desarrollo.
-
-El [workflow de CI](.github/workflows/ci.yml) compila la solución, ejecuta las pruebas con PostgreSQL temporal y verifica las pruebas y el build del frontend.
-
 Los actores de Projects, Tasks, Blockers, Subtasks, Dependencies, Comments y Activity se toman exclusivamente de la sesión autenticada; las solicitudes no aceptan `createdByUserId`, reporter IDs ni actor IDs. Los cambios concurrentes se protegen con `Version` y devuelven `409` cuando corresponde.
 
 Las dependencias sólo se satisfacen cuando su prerrequisito está `Completed`; los blockers son independientes y restauran el estado anterior al resolver el último bloqueo. Activity es auditoría inmutable, no event sourcing; sus feeds están disponibles en `/api/projects/{projectId}/activity` y `/api/tasks/{taskId}/activity`.
@@ -168,3 +164,25 @@ Las dependencias sólo se satisfacen cuando su prerrequisito está `Completed`; 
 `GET /health/live` comprueba sólo que el proceso está disponible. `GET /health/ready` comprueba además PostgreSQL; `GET /health` conserva ese comportamiento de readiness por compatibilidad. En Development, el documento OpenAPI queda disponible en `/openapi/v1.json`.
 
 En Development, configure `Attachments:StoragePath` (por defecto `App_Data/attachments`, relativo a la API) y `Attachments:MaxFileSizeBytes` (por defecto 10 MB). La carpeta se crea al primer upload, no se sirve públicamente y las descargas autorizadas pasan por la API.
+
+## Pruebas locales
+
+Use una base dedicada para `ConnectionStrings:NakamaTestDatabase`. La suite elimina y recrea esa base, por lo que el usuario de pruebas necesita permisos para hacerlo. El [workflow de CI](.github/workflows/ci.yml) usa PostgreSQL 17.
+
+En Windows con Docker instalado en WSL, inicie PostgreSQL en una terminal de WSL y déjela abierta durante las pruebas. El contenedor publica el puerto `55432` solo en localhost y se elimina al detenerlo. La contraseña del ejemplo es exclusiva de este contenedor temporal.
+
+```bash
+docker run --rm --name nakama-tests \
+  -e POSTGRES_DB=nakama_test -e POSTGRES_PASSWORD=nakama-test-local \
+  -p 127.0.0.1:55432:5432 postgres:17-alpine
+```
+
+En otra terminal de WSL, ejecute `docker exec nakama-tests pg_isready -h 127.0.0.1 -U postgres` y espere a que acepte conexiones. Desde PowerShell, en la raíz del repositorio, ejecute las pruebas del backend y verifique que no haya omisiones.
+
+```powershell
+$env:ConnectionStrings__NakamaTestDatabase = 'Host=127.0.0.1;Port=55432;Database=nakama_test;Username=postgres;Password=nakama-test-local'
+dotnet test Nakama.sln --configuration Release
+Remove-Item Env:ConnectionStrings__NakamaTestDatabase
+```
+
+Ejecute `npm test` en `src/frontend` después de instalar sus dependencias con `npm ci`. Al terminar, detenga el contenedor con `Ctrl+C` en la terminal de WSL.

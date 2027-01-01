@@ -58,6 +58,16 @@ Compruebe por separado en las pruebas PostgreSQL que dos transferencias con la m
 
 Queda por definir qué roles futuros podrán transferir, aprobar tareas y autorizar excepciones, así como la consulta de proyectos archivados y las obligaciones de módulos como Compras y Almacén. En F1, administración aplica las reglas de cierre a las tareas del proyecto. La evidencia se cumple con un adjunto en la tarea y las instrucciones indican qué archivo se espera.
 
+## Reprueba de usabilidad con colaboradores
+
+| Situación que se plantea a la persona | Qué comprobar |
+| --- | --- |
+| «¿De qué área es esta persona del proyecto?» | Encuentra el área junto al nombre en **Equipo** y distingue el área del rol en el proyecto. Si falta el dato, identifica **Sin asignar**. |
+| «Te devolvieron una tarea. Encuéntrala y dime qué debes corregir». | Distingue **Pendiente** de **Cambios solicitados** en **Mi trabajo** y encuentra la instrucción de corrección al abrir la tarea. |
+| «Llegó este correo con un PDF. Deja constancia en el proyecto y dime quién debe responder». | Encuentra **Registro de correos** sin indicaciones. Con permiso, identifica **Registrar correo recibido**. En otro proyecto con acceso de consulta, sabe a quién pedir el permiso. Si ya contestó desde su buzón de trabajo, localiza **Registrar respuesta** en el detalle del correo. |
+
+Verificación técnica local de estos ajustes. Pasaron 187 pruebas de backend con PostgreSQL 17 en Docker sobre WSL y 85 de frontend, sin omisiones. Se verificaron en Edge los accesos de consulta y registro, las áreas y la corrección pendiente con Diego. Queda repetir las situaciones con una persona del piloto sin guiarla por la interfaz.
+
 ## Smoke test de seguridad
 
 Con una cuenta de prueba, confirme en Production que el login crea la cookie `nakama.access-token` con `HttpOnly`, `Secure` y `SameSite=None`, y que el cuerpo de la respuesta no contiene un access token. Use la SPA para crear el proyecto de prueba y confirme que la mutación normal funciona; una repetición autenticada sin `X-Nakama-Csrf` debe devolver `403`.
